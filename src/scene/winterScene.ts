@@ -1,0 +1,230 @@
+import {
+  Group,
+  Mesh,
+  PerspectiveCamera,
+  Points,
+  Scene,
+  WebGLRenderer,
+} from 'three'
+import { formationDuration, qualityProfiles } from './config'
+import { createOrnaments, createRibbon, createStar } from './decorations'
+import { formationAt } from './formation'
+import { createOrbit } from './orbit'
+import { createParticles } from './particles'
+import { createPhotoAnchors } from './photos'
+import type { PhotoAnchorConfig } from './photos'
+
+interface SceneOptions {
+  reducedMotion: boolean
+  autoRotate: boolean
+  onContextChange: (lost: boolean) => void
+  photos?: readonly PhotoAnchorConfig[]
+}
+
+export function createWinterScene(
+  surface: HTMLDivElement,
+  options: SceneOptions,
+) {
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute('aria-hidden', 'true')
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    depth: true,
+    stencil: false,
+    powerPreference: 'low-power',
+  })
+  if (!context) throw new Error('WebGL 2 is unavailable')
+  const renderer = new WebGLRenderer({
+    canvas,
+    context,
+    alpha: true,
+    antialias: false,
+  })
+  renderer.setClearColor(0x000000, 0)
+  surface.append(canvas)
+
+  const small =
+    matchMedia('(pointer: coarse)').matches || surface.clientWidth < 680
+  const quality = small ? qualityProfiles.mobile : qualityProfiles.desktop
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(38, 1, 0.12, 38)
+  const tree = new Group()
+  const needles = createParticles('tree', quality)
+  const snow = createParticles('snow', quality)
+  const dust = createParticles('dust', quality)
+  const ribbonPoints = createParticles('ribbon', quality)
+  const { ribbon, reveal: ribbonReveal, time: ribbonTime } = createRibbon()
+  const ornaments = createOrnaments()
+  const star = createStar()
+  const batches = [needles, snow, dust, ribbonPoints]
+  tree.add(
+    needles.points,
+    ribbon,
+    ribbonPoints.points,
+    ornaments.mesh,
+    star.root,
+    createPhotoAnchors(options.photos),
+  )
+  scene.add(tree, snow.points, dust.points)
+
+  const listeners = new AbortController()
+  const { signal } = listeners
+  let frame = 0
+  let lastFrame = 0
+  let lifetime = 0
+  let reduced = options.reducedMotion
+  let elapsed = reduced ? formationDuration : 0
+  let auto = options.autoRotate
+  let animatingFormation = false
+  let lost = false
+  let disposed = false
+  const orbit = createOrbit(surface, requestFrame)
+
+  function requestFrame() {
+    if (!frame && !document.hidden && !lost && !disposed)
+      frame = requestAnimationFrame(render)
+  }
+
+  function suspend() {
+    cancelAnimationFrame(frame)
+    frame = 0
+    lastFrame = 0
+  }
+
+  function render(now: number) {
+    frame = 0
+    const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0
+    lastFrame = now
+    lifetime += dt
+    elapsed = Math.min(formationDuration, elapsed + dt)
+    const phases = formationAt(elapsed)
+    if (phases.complete) animatingFormation = false
+
+    tree.rotation.y = orbit.update(
+      camera,
+      dt,
+      auto ? phases.rotation : 0,
+      !reduced,
+    )
+    const time = reduced ? 0 : lifetime
+    for (const { uniforms } of batches) {
+      uniforms.uTime.value = time
+      uniforms.uFormation.value = phases.tree
+      uniforms.uReveal.value = phases.ribbon
+      uniforms.uMotion.value = reduced ? 0 : 1
+    }
+    ribbonReveal.value = phases.ribbon
+    ribbonTime.value = time
+    ornaments.reveal.value = phases.ornaments
+    ornaments.mesh.visible = phases.ornaments > 0
+    star.root.visible = phases.star > 0
+    star.intensity.value = phases.star * (0.86 + 0.095 * Math.sin(time * 1.9))
+    star.root.scale.setScalar(0.7 + phases.star * 0.3)
+    star.root.rotation.y = -tree.rotation.y
+    star.glow.quaternion.copy(camera.quaternion)
+    star.mesh.rotation.y = 0.16 * Math.sin(time * 0.6)
+    renderer.render(scene, camera)
+
+    if (!reduced || auto || animatingFormation) requestFrame()
+    else lastFrame = 0
+  }
+
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = surface
+    if (!width || !height) return
+    const dpr = Math.min(
+      devicePixelRatio,
+      quality.pixelRatio,
+      Math.sqrt(4_000_000 / (width * height)),
+    )
+    renderer.setPixelRatio(dpr)
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    for (const { uniforms } of batches) uniforms.uPixelRatio.value = dpr
+    requestFrame()
+  }
+
+  const observer = new ResizeObserver(resize)
+  observer.observe(surface)
+
+  function releaseSceneResources() {
+    scene.traverse((object) => {
+      if (object instanceof Mesh || object instanceof Points) {
+        object.geometry.dispose()
+        const materials = Array.isArray(object.material)
+          ? object.material
+          : [object.material]
+        for (const material of materials) material.dispose()
+      }
+      if (object === ornaments.mesh) ornaments.mesh.dispose()
+    })
+  }
+
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) suspend()
+      else requestFrame()
+    },
+    { signal },
+  )
+  canvas.addEventListener(
+    'webglcontextlost',
+    (event) => {
+      event.preventDefault()
+      lost = true
+      suspend()
+      // Detach Three.js disposal listeners for the lost GL objects. The
+      // CPU-side scene data will be uploaded again after the context restores.
+      releaseSceneResources()
+      options.onContextChange(true)
+    },
+    { signal },
+  )
+  canvas.addEventListener(
+    'webglcontextrestored',
+    () => {
+      lost = false
+      options.onContextChange(false)
+      resize()
+    },
+    { signal },
+  )
+
+  resize()
+
+  return {
+    replay() {
+      elapsed = 0
+      animatingFormation = true
+      requestFrame()
+    },
+    setAutoRotate(value: boolean) {
+      auto = value
+      requestFrame()
+    },
+    setReducedMotion(value: boolean) {
+      reduced = value
+      if (value && !animatingFormation) elapsed = formationDuration
+      requestFrame()
+    },
+    resetView: orbit.reset,
+    dispose() {
+      if (disposed) return
+      disposed = true
+      suspend()
+      observer.disconnect()
+      listeners.abort()
+      orbit.dispose()
+      releaseSceneResources()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      scene.clear()
+      canvas.remove()
+    },
+  }
+}
+
+export type WinterScene = ReturnType<typeof createWinterScene>
