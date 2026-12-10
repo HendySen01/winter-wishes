@@ -13,6 +13,7 @@ import {
 
 const props = defineProps<{
   rotating: boolean
+  rotationStopped: boolean
   fullscreen: boolean
   fullscreenSupported: boolean
   expanded: boolean
@@ -51,14 +52,42 @@ const fullscreenLabel = computed(() => {
     <div class="control-divider" aria-hidden="true"></div>
     <button
       type="button"
-      :disabled="!available"
-      :title="t(rotating ? 'controls.pauseLabel' : 'controls.resumeLabel')"
-      :aria-label="t(rotating ? 'controls.pauseLabel' : 'controls.resumeLabel')"
+      :disabled="!available || rotationStopped"
+      :title="
+        t(
+          rotationStopped
+            ? 'editor.rotationStopped'
+            : rotating
+              ? 'controls.pauseLabel'
+              : 'controls.resumeLabel',
+        )
+      "
+      :aria-label="
+        t(
+          rotationStopped
+            ? 'editor.rotationStopped'
+            : rotating
+              ? 'controls.pauseLabel'
+              : 'controls.resumeLabel',
+        )
+      "
       @click="$emit('rotation')"
     >
-      <Pause v-if="rotating" :size="16" aria-hidden="true" />
+      <Pause
+        v-if="rotating && !rotationStopped"
+        :size="16"
+        aria-hidden="true"
+      />
       <Play v-else :size="16" aria-hidden="true" />
-      <span>{{ t(rotating ? 'controls.pause' : 'controls.resume') }}</span>
+      <span>{{
+        t(
+          rotationStopped
+            ? 'editor.stopped'
+            : rotating
+              ? 'controls.pause'
+              : 'controls.resume',
+        )
+      }}</span>
     </button>
     <button
       type="button"

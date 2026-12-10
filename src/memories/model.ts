@@ -14,6 +14,8 @@ export interface PhotoAsset {
 export interface Photo {
   id: string
   order: number
+  mountOrder?: number
+  displayScale?: number
   source: 'sample' | 'local'
   asset: PhotoAsset
   title?: string

@@ -6,12 +6,13 @@ import {
   onUnmounted,
   ref,
   shallowRef,
+  watch,
 } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
-import { Hand, Mouse, Sparkle } from '@lucide/vue'
+import { Hand, Images, Mouse, Pencil, Sparkle } from '@lucide/vue'
 import LocaleSwitch from './components/LocaleSwitch.vue'
 import SceneControls from './components/SceneControls.vue'
-import PhotoTools from './components/PhotoTools.vue'
+import DraftEditor from './components/DraftEditor.vue'
 import PhotoViewer from './components/PhotoViewer.vue'
 import { adjacentPhoto, photoLimit, samplePhotos } from './memories/model'
 import type { Photo } from './memories/model'
@@ -20,6 +21,27 @@ import type { ImportIssue } from './memories/resources'
 import { useLocalizedDocument } from './i18n'
 import { createWinterScene } from './scene/winterScene'
 import type { WinterScene } from './scene/winterScene'
+import {
+  cardText,
+  constrainRange,
+  defaultCard,
+  defaultDraft,
+  defaultScene,
+  memoryFromPhoto,
+  moveMemory,
+  normalizeMemory,
+  normalizeScene,
+  resolveMemories,
+  setCardField,
+  setTheme,
+  themes,
+} from './draft/model'
+import type {
+  CardField,
+  MemoryDraft,
+  SceneSettings,
+  ThemeId,
+} from './draft/model'
 
 const shell = ref<HTMLElement>()
 const surface = ref<HTMLDivElement>()
@@ -36,8 +58,34 @@ const { t } = useI18n({ useScope: 'global' })
 useLocalizedDocument()
 const listeners = new AbortController()
 let scene: WinterScene | undefined
-const tools = ref<InstanceType<typeof PhotoTools>>()
-const photos = shallowRef<readonly Photo[]>(samplePhotos)
+const editor = ref<InstanceType<typeof DraftEditor>>()
+const albumButton = ref<HTMLButtonElement>()
+const editButton = ref<HTMLButtonElement>()
+const mode = ref<'scene' | 'editor' | 'preview'>('scene')
+const draft = shallowRef(defaultDraft())
+const catalog = shallowRef(
+  new Map(samplePhotos.map((photo) => [photo.id, photo])),
+)
+const photos = computed(() =>
+  resolveMemories(draft.value.memories, (asset) =>
+    asset.kind === 'stored' ? undefined : catalog.value.get(asset.key),
+  ),
+)
+const ambientStyle = computed(() => ({
+  '--scene-ambient': themes[draft.value.scene.theme].ambient,
+}))
+const cardNote = computed(() =>
+  [
+    draft.value.card.recipient,
+    draft.value.card.message,
+    draft.value.card.signature,
+  ].some((field) => field.trim()),
+)
+watch(
+  () => draft.value.scene,
+  (settings) => scene?.setSettings(settings),
+)
+watch(photos, (value) => scene?.setPhotos(value))
 const viewer = shallowRef<{ id: string; origin?: DOMRect }>()
 const currentIndex = computed(() =>
   photos.value.findIndex(({ id }) => id === viewer.value?.id),
@@ -89,11 +137,12 @@ async function closePhoto() {
   await nextTick()
   if (restoreFocus?.isConnected && !restoreFocus.matches(':disabled')) {
     restoreFocus.focus({ preventScroll: true })
-  } else tools.value?.focusAlbum()
+  } else if (!albumButton.value?.disabled) albumButton.value?.focus()
+  else editButton.value?.focus()
   restoreFocus = undefined
 }
 
-function setPhotos(next: readonly Photo[]) {
+function setPhotos(next: readonly Photo[], preserve = true) {
   const previous = photos.value
   const ids = new Set(next.map(({ id }) => id))
   const active = viewer.value?.id
@@ -101,8 +150,20 @@ function setPhotos(next: readonly Photo[]) {
     active && !ids.has(active)
       ? next[Math.min(currentIndex.value, next.length - 1)]
       : undefined
-  photos.value = next
-  scene?.setPhotos(next)
+  const existing = new Map(
+    draft.value.memories.items.map((item) => [item.id, item]),
+  )
+  let position =
+    Math.max(-1, ...draft.value.memories.items.map((item) => item.mountOrder)) +
+    1
+  catalog.value = new Map(next.map((photo) => [photo.id, photo]))
+  const items = next.map((photo, index) =>
+    preserve
+      ? (existing.get(photo.id) ?? memoryFromPhoto(photo, position++))
+      : memoryFromPhoto(photo, index),
+  )
+  draft.value = { ...draft.value, memories: { ...draft.value.memories, items } }
+  scene?.setPhotos(photos.value)
   if (active && !ids.has(active)) {
     if (nextActive) selectPhoto(nextActive.id)
     else void closePhoto()
@@ -119,7 +180,7 @@ function replacePhotos(next: readonly Photo[]) {
   if (importing.value) return
   issues.value = {}
   added.value = null
-  setPhotos(next)
+  setPhotos(next, false)
 }
 
 async function importPhotos(files: File[]) {
@@ -151,6 +212,82 @@ async function importPhotos(files: File[]) {
     setPhotos(next)
   } finally {
     importing.value = false
+  }
+}
+
+async function edit() {
+  mode.value = 'editor'
+  await nextTick()
+  editor.value?.focusHeading()
+}
+
+async function leaveEditor(next: 'scene' | 'preview') {
+  mode.value = next
+  await nextTick()
+  editButton.value?.focus({ preventScroll: true })
+}
+
+function patchScene(patch: Partial<SceneSettings>) {
+  draft.value = {
+    ...draft.value,
+    scene: normalizeScene({ ...draft.value.scene, ...patch }),
+  }
+}
+
+function applyTheme(theme: ThemeId) {
+  patchScene(setTheme(draft.value.scene, theme))
+}
+
+function patchCard(field: CardField, value: string) {
+  draft.value = {
+    ...draft.value,
+    card: setCardField(draft.value.card, field, value),
+  }
+}
+
+function changeMemory(
+  id: string,
+  patch: Partial<Pick<MemoryDraft, 'title' | 'caption' | 'date' | 'scale'>>,
+) {
+  const memories = draft.value.memories
+  const items = memories.items.map((item) =>
+    item.id === id ? normalizeMemory({ ...item, ...patch }) : item,
+  )
+  draft.value = { ...draft.value, memories: { ...memories, items } }
+}
+
+function orderMemory(id: string, direction: -1 | 1) {
+  if (importing.value) return
+  const memories = draft.value.memories
+  const items = moveMemory(memories.items, id, direction)
+  if (items !== memories.items)
+    draft.value = { ...draft.value, memories: { ...memories, items } }
+}
+
+function scalePhotos(value: number) {
+  draft.value = {
+    ...draft.value,
+    memories: {
+      ...draft.value.memories,
+      scale: constrainRange('photoScale', value),
+    },
+  }
+}
+
+function resetAll() {
+  if (importing.value) return
+  replacePhotos(samplePhotos)
+  draft.value = defaultDraft()
+}
+
+function resetPhotoSizes() {
+  const { memories } = draft.value
+  draft.value = {
+    ...draft.value,
+    memories: {
+      scale: 1,
+      items: memories.items.map((item) => ({ ...item, scale: 1 })),
+    },
   }
 }
 
@@ -198,7 +335,10 @@ onMounted(() => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Escape' && !viewer.value) expanded.value = false
+      if (event.key !== 'Escape' || viewer.value) return
+      if (mode.value === 'editor') void leaveEditor('scene')
+      else if (mode.value === 'preview') void edit()
+      else expanded.value = false
     },
     { signal: listeners.signal },
   )
@@ -216,6 +356,7 @@ onMounted(() => {
     scene = createWinterScene(surface.value, {
       reducedMotion: media.matches,
       autoRotate: rotating.value,
+      settings: draft.value.scene,
       photos: photos.value,
       onPhotoOpen: (id) => openPhoto(id, true),
       onContextChange(lost) {
@@ -243,84 +384,168 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main ref="shell" class="experience" :class="{ expanded }">
-    <header class="masthead" :inert="Boolean(currentPhoto)">
-      <div class="brand" lang="en">
-        <span class="brand-mark"
-          ><Sparkle :size="17" :stroke-width="1.3" aria-hidden="true"
-        /></span>
-        <span>Winter Wishes</span>
-      </div>
-      <LocaleSwitch />
-    </header>
+  <main
+    ref="shell"
+    class="experience"
+    :class="{ expanded, 'is-editing': mode === 'editor' }"
+    :style="ambientStyle"
+  >
+    <div class="scene-pane" :inert="Boolean(currentPhoto)">
+      <header class="masthead">
+        <div class="brand" lang="en">
+          <span class="brand-mark"
+            ><Sparkle :size="17" :stroke-width="1.3" aria-hidden="true"
+          /></span>
+          <span>Winter Wishes</span>
+        </div>
+        <LocaleSwitch />
+      </header>
 
-    <section
-      class="scene-frame"
-      :inert="Boolean(currentPhoto)"
-      aria-labelledby="scene-title"
-    >
-      <div class="scene-heading">
-        <I18nT id="scene-title" keypath="scene.title" tag="h1" scope="global">
-          <template #accent
-            ><em>{{ t('scene.accent') }}</em></template
+      <section class="scene-frame" aria-labelledby="scene-title">
+        <div class="scene-heading">
+          <h1
+            v-if="draft.card.title.trim()"
+            id="scene-title"
+            class="custom-title"
+            dir="auto"
           >
-        </I18nT>
-        <p>{{ t('scene.subtitle') }}</p>
-      </div>
+            {{ draft.card.title }}
+          </h1>
+          <I18nT
+            v-else
+            id="scene-title"
+            keypath="scene.title"
+            tag="h1"
+            scope="global"
+          >
+            <template #accent
+              ><em>{{ t('scene.accent') }}</em></template
+            >
+          </I18nT>
+          <p dir="auto">
+            {{ cardText(draft.card.subtitle, t('scene.subtitle')) }}
+          </p>
+        </div>
 
-      <div
-        ref="surface"
-        class="scene-surface"
-        :tabindex="available ? 0 : undefined"
-        role="region"
-        :aria-label="t('scene.interactive')"
-        aria-describedby="scene-help"
-      ></div>
-      <p
-        class="scene-message"
-        :class="{ 'visually-hidden': !message }"
-        role="status"
-      >
-        {{ t(message ?? (forming ? 'scene.forming' : 'scene.ready')) }}
-      </p>
-    </section>
+        <div
+          ref="surface"
+          class="scene-surface"
+          :tabindex="available ? 0 : undefined"
+          role="region"
+          :aria-label="t('scene.interactive')"
+          aria-describedby="scene-help"
+        ></div>
+        <p
+          class="scene-message"
+          :class="{ 'visually-hidden': !message }"
+          role="status"
+        >
+          {{ t(message ?? (forming ? 'scene.forming' : 'scene.ready')) }}
+        </p>
+      </section>
 
-    <footer class="scene-footer" :inert="Boolean(currentPhoto)">
-      <PhotoTools
-        ref="tools"
-        :photos="photos"
-        :importing="importing"
-        :issues="issues"
-        :added="added"
-        @open="openPhoto"
-        @load="importPhotos"
-        @remove="removePhoto"
-        @clear="replacePhotos([])"
-        @restore="replacePhotos(samplePhotos)"
-      />
-      <SceneControls
-        :rotating="rotating"
-        :fullscreen="fullscreen || expanded"
-        :fullscreen-supported="fullscreenSupported"
-        :expanded="expanded"
-        :available="available"
-        @replay="scene?.replay()"
-        @rotation="toggleRotation"
-        @reset="scene?.resetView()"
-        @fullscreen="toggleFullscreen"
-      />
-      <p id="scene-help" class="scene-help">
-        <span class="desktop-help"
-          ><Mouse :size="13" aria-hidden="true" /> {{ t('help.drag') }}
-          <b aria-hidden="true">·</b> {{ t('help.scroll') }}</span
+      <details v-if="mode === 'preview' && cardNote" class="scene-note">
+        <summary>{{ t('editor.card.note') }}</summary>
+        <section class="editor-card-preview">
+          <p v-if="draft.card.recipient.trim()" dir="auto">
+            {{ t('editor.card.to', { name: draft.card.recipient }) }}
+          </p>
+          <p v-if="draft.card.message.trim()" class="card-message" dir="auto">
+            {{ draft.card.message }}
+          </p>
+          <p
+            v-if="draft.card.signature.trim()"
+            class="card-signature"
+            dir="auto"
+          >
+            {{ draft.card.signature }}
+          </p>
+        </section>
+      </details>
+      <footer class="scene-footer">
+        <div
+          class="scene-entries"
+          role="group"
+          :aria-label="t('editor.workspaceActions')"
         >
-        <span class="touch-help"
-          ><Hand :size="13" aria-hidden="true" /> {{ t('help.swipe') }}
-          <b aria-hidden="true">·</b> {{ t('help.pinch') }}</span
-        >
-        <span class="visually-hidden">{{ t('help.keyboard') }}</span>
-      </p>
-    </footer>
+          <button
+            ref="albumButton"
+            type="button"
+            class="editor-button"
+            :aria-label="t('photos.album')"
+            :title="t('photos.album')"
+            :disabled="!photos.length"
+            @click="openPhoto(photos[0].id)"
+          >
+            <Images :size="16" aria-hidden="true" />
+            <span>{{ t('photos.album') }}</span>
+          </button>
+          <button
+            v-if="mode !== 'editor'"
+            ref="editButton"
+            type="button"
+            class="editor-button"
+            aria-controls="draft-editor"
+            :aria-expanded="false"
+            @click="edit"
+          >
+            <Pencil :size="15" aria-hidden="true" />{{
+              t(mode === 'preview' ? 'editor.return' : 'editor.edit')
+            }}
+          </button>
+        </div>
+        <SceneControls
+          :rotating="rotating"
+          :rotation-stopped="draft.scene.rotationSpeed === 0"
+          :fullscreen="fullscreen || expanded"
+          :fullscreen-supported="fullscreenSupported"
+          :expanded="expanded"
+          :available="available"
+          @replay="scene?.replay()"
+          @rotation="toggleRotation"
+          @reset="scene?.resetView()"
+          @fullscreen="toggleFullscreen"
+        />
+        <p id="scene-help" class="scene-help">
+          <span class="desktop-help"
+            ><Mouse :size="13" aria-hidden="true" /> {{ t('help.drag') }}
+            <b aria-hidden="true">·</b> {{ t('help.scroll') }}</span
+          >
+          <span class="touch-help"
+            ><Hand :size="13" aria-hidden="true" /> {{ t('help.swipe') }}
+            <b aria-hidden="true">·</b> {{ t('help.pinch') }}</span
+          >
+          <span class="visually-hidden">{{ t('help.keyboard') }}</span>
+        </p>
+      </footer>
+    </div>
+    <DraftEditor
+      v-show="mode === 'editor'"
+      ref="editor"
+      :inert="Boolean(currentPhoto)"
+      :draft="draft"
+      :photos="photos"
+      :importing="importing"
+      :issues="issues"
+      :added="added"
+      @close="leaveEditor('scene')"
+      @preview="leaveEditor('preview')"
+      @scene="patchScene"
+      @theme="applyTheme"
+      @card="patchCard"
+      @memory="changeMemory"
+      @reset-scene="patchScene(defaultScene())"
+      @reset-card="draft = { ...draft, card: { ...defaultCard } }"
+      @reset-all="resetAll"
+      @open="openPhoto"
+      @load="importPhotos"
+      @remove="removePhoto"
+      @clear="replacePhotos([])"
+      @restore="replacePhotos(samplePhotos)"
+      @move="orderMemory"
+      @photo-scale="scalePhotos"
+      @reset-photo-sizes="resetPhotoSizes"
+    />
     <PhotoViewer
       v-if="currentPhoto"
       :photo="currentPhoto"
@@ -329,6 +554,7 @@ onUnmounted(() => {
       :origin="viewer?.origin"
       :reduced="reduced"
       :importing="importing"
+      :can-remove="mode === 'editor'"
       :fullscreen="fullscreen || expanded"
       :fullscreen-label="fullscreenLabel"
       :project="(id) => scene?.projectPhoto(id)"

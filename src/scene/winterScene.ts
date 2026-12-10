@@ -14,11 +14,14 @@ import { formationAt } from './formation'
 import { createOrbit } from './orbit'
 import { createParticles } from './particles'
 import { createPhotoAnchors } from './photos'
+import { createAppearance } from './appearance'
+import type { SceneSettings } from '../draft/model'
 import type { Photo } from '../memories/model'
 
 interface SceneOptions {
   reducedMotion: boolean
   autoRotate: boolean
+  settings: SceneSettings
   onContextChange: (lost: boolean) => void
   onFormationChange: (forming: boolean) => void
   photos: readonly Photo[]
@@ -58,9 +61,19 @@ export function createWinterScene(
   const snow = createParticles('snow', quality)
   const dust = createParticles('dust', quality)
   const ribbonPoints = createParticles('ribbon', quality)
-  const { ribbon, reveal: ribbonReveal, time: ribbonTime } = createRibbon()
+  const ribbon = createRibbon()
   const ornaments = createOrnaments()
   const star = createStar()
+  const appearance = createAppearance(
+    needles,
+    snow,
+    dust,
+    ribbonPoints,
+    ribbon,
+    ornaments,
+    star,
+    options.settings,
+  )
   const instance = new Matrix4()
   const ornamentCenters = Array.from(
     { length: ornaments.mesh.count },
@@ -74,7 +87,7 @@ export function createWinterScene(
   const batches = [needles, snow, dust, ribbonPoints]
   tree.add(
     needles.points,
-    ribbon,
+    ribbon.ribbon,
     ribbonPoints.points,
     ornaments.mesh,
     star.root,
@@ -87,6 +100,7 @@ export function createWinterScene(
   let frame = 0
   let lastFrame = 0
   let lifetime = 0
+  let snowTime = 0
   let reduced = options.reducedMotion
   let elapsed = reduced ? formationDuration : 0
   let auto = options.autoRotate
@@ -158,6 +172,10 @@ export function createWinterScene(
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0
     lastFrame = now
     lifetime += dt
+    const settings = appearance.settings
+    snowTime += dt * settings.snowSpeed
+    appearance.update(dt, reduced)
+    tree.scale.setScalar(settings.treeScale)
     if (!viewing) elapsed = Math.min(formationDuration, elapsed + dt)
     const phases = formationAt(elapsed)
     if (phases.complete) setForming(false)
@@ -165,7 +183,7 @@ export function createWinterScene(
     tree.rotation.y = orbit.update(
       camera,
       dt,
-      auto ? phases.rotation : 0,
+      auto ? phases.rotation * settings.rotationSpeed : 0,
       !reduced,
     )
     const time = reduced ? 0 : lifetime
@@ -175,8 +193,9 @@ export function createWinterScene(
       uniforms.uReveal.value = phases.ribbon
       uniforms.uMotion.value = reduced ? 0 : 1
     }
-    ribbonReveal.value = phases.ribbon
-    ribbonTime.value = time
+    snow.uniforms.uTime.value = reduced ? 0 : snowTime
+    ribbon.reveal.value = phases.ribbon
+    ribbon.time.value = time
     ornaments.reveal.value = phases.ornaments
     ornaments.mesh.visible = phases.ornaments > 0
     star.root.visible = phases.star > 0
@@ -194,7 +213,11 @@ export function createWinterScene(
     surface.classList.toggle('has-photo', Boolean(hovered))
     renderer.render(scene, camera)
 
-    if (!reduced || (!viewing && (auto || animatingFormation))) requestFrame()
+    if (
+      !reduced ||
+      (!viewing && ((auto && settings.rotationSpeed > 0) || animatingFormation))
+    )
+      requestFrame()
     else lastFrame = 0
   }
 
@@ -211,6 +234,10 @@ export function createWinterScene(
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     for (const { uniforms } of batches) uniforms.uPixelRatio.value = dpr
+    // Keep short preview canvases from clumping bright branch and ribbon sprites.
+    const shortPreview = Math.max(0.64, Math.min(1, height / 360))
+    needles.uniforms.uPixelRatio.value *= shortPreview
+    ribbonPoints.uniforms.uPixelRatio.value *= shortPreview
     requestFrame()
   }
 
@@ -266,6 +293,10 @@ export function createWinterScene(
   options.onFormationChange(animatingFormation)
 
   return {
+    setSettings(value: SceneSettings) {
+      appearance.set(value)
+      requestFrame()
+    },
     setPhotos(value: readonly Photo[]) {
       photos.update(value)
       requestFrame()

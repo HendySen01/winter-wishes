@@ -4,6 +4,11 @@ uniform float uReveal;
 uniform float uPixelRatio;
 uniform float uMotion;
 uniform float uMode;
+uniform float uBrightness;
+uniform float uSize;
+uniform float uTintMix;
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
 
 attribute vec3 aStart;
 attribute vec3 aColor;
@@ -61,7 +66,9 @@ void main() {
     alpha *= mix(1.0, 0.42, smoothstep(9.0, 23.0, -mv.z));
   }
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(size * uPixelRatio * 9.5 / max(1.0, -mv.z), 0.65, 40.0);
-  vColor = aColor * (0.9 + 0.23 * twinkle);
-  vAlpha = alpha;
+  gl_PointSize = clamp(size * uPixelRatio * 9.5 / max(1.0, -mv.z), 0.65, 40.0) * uSize;
+  float accent = smoothstep(0.48, 0.98, offset);
+  vec3 tint = mix(uPrimary, uSecondary, accent);
+  vColor = mix(aColor, tint, uTintMix) * (0.9 + 0.23 * twinkle);
+  vAlpha = alpha * uBrightness;
 }

@@ -51,6 +51,12 @@ export function createRibbon() {
   const path = new Spiral()
   const reveal = { value: 0 }
   const time = { value: 0 }
+  const appearance = {
+    uTint: { value: new Color() },
+    uTintMix: { value: 0 },
+    uBrightness: { value: 1 },
+    uWidth: { value: 1 },
+  }
   for (const [radius, opacity] of [
     [0.038, 0.15],
     [0.0095, 0.69],
@@ -70,23 +76,29 @@ export function createRibbon() {
     const material = new ShaderMaterial({
       vertexShader: ribbonVertex,
       fragmentShader: ribbonFragment,
-      uniforms: { uReveal: reveal, uTime: time, uOpacity: { value: opacity } },
+      uniforms: {
+        uReveal: reveal,
+        uTime: time,
+        uOpacity: { value: opacity },
+        ...appearance,
+      },
       transparent: true,
       blending: AdditiveBlending,
       depthWrite: false,
     })
     ribbon.add(new Mesh(geometry, material))
   }
-  return { ribbon, reveal, time }
+  return { ribbon, reveal, time, appearance }
 }
 
 export function createOrnaments() {
   const random = seededRandom(2424)
   const reveal = { value: 0 }
+  const appearance = { uTint: { value: new Color() }, uTintMix: { value: 0 } }
   const material = new ShaderMaterial({
     vertexShader: ornamentVertex,
     fragmentShader: ornamentFragment,
-    uniforms: { uReveal: reveal },
+    uniforms: { uReveal: reveal, ...appearance },
   })
   const count = 25
   const mesh = new InstancedMesh(new SphereGeometry(1, 14, 10), material, count)
@@ -106,7 +118,7 @@ export function createOrnaments() {
       new Color(colors[i % colors.length]).convertLinearToSRGB(),
     )
   }
-  return { mesh, reveal }
+  return { mesh, reveal, appearance }
 }
 
 export function createStar() {
@@ -131,6 +143,7 @@ export function createStar() {
   opening.closePath()
   shape.holes.push(opening)
   const intensity = { value: 0 }
+  const appearance = { uTint: { value: new Color() }, uTintMix: { value: 0 } }
   const mesh = new Mesh(
     new ExtrudeGeometry(shape, {
       depth: 0.023,
@@ -142,7 +155,7 @@ export function createStar() {
     new ShaderMaterial({
       vertexShader: glowVertex,
       fragmentShader: starFragment,
-      uniforms: { uIntensity: intensity },
+      uniforms: { uIntensity: intensity, ...appearance },
       depthWrite: false,
       transparent: true,
       blending: AdditiveBlending,
@@ -154,7 +167,7 @@ export function createStar() {
     new ShaderMaterial({
       vertexShader: glowVertex,
       fragmentShader: glowFragment,
-      uniforms: { uIntensity: intensity },
+      uniforms: { uIntensity: intensity, ...appearance },
       depthWrite: false,
       side: DoubleSide,
       transparent: true,
@@ -162,5 +175,5 @@ export function createStar() {
     }),
   )
   root.add(glow)
-  return { root, mesh, glow, intensity }
+  return { root, mesh, glow, intensity, appearance }
 }

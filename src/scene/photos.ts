@@ -10,7 +10,6 @@ import {
   Vector3,
 } from 'three'
 import type { Intersection, Object3D, PerspectiveCamera } from 'three'
-import { orderedPhotos } from '../memories/model'
 import type { Photo } from '../memories/model'
 import { smoothStep } from './config'
 import { canopyRadius } from './treeGeometry'
@@ -22,7 +21,11 @@ export function layoutPhotos(
   input: readonly Photo[],
   ornaments: readonly Vector3[] = [],
 ) {
-  const photos = orderedPhotos(input)
+  const photos = [...input].sort(
+    (a, b) =>
+      (a.mountOrder ?? a.order) - (b.mountOrder ?? b.order) ||
+      a.id.localeCompare(b.id),
+  )
   const size = Math.max(0.55, 0.8 - Math.max(0, photos.length - 3) * 0.0147)
   const mounts: {
     id: string
@@ -37,7 +40,7 @@ export function layoutPhotos(
       1.28,
       Math.max(0.76, photo.asset.width / photo.asset.height),
     )
-    const scale = size * (photo.mount?.scale ?? 1)
+    const scale = size * (photo.displayScale ?? photo.mount?.scale ?? 1)
     const width = scale * Math.sqrt(ratio)
     const height = scale / Math.sqrt(ratio) + 0.075
     const idealHeight = photo.mount?.height ?? slots[index % slots.length]
@@ -130,9 +133,9 @@ const fragmentShader = /* glsl */ `
         color = mix(color, vec3(.61, .34, .12), 1. - smoothstep(.73, 1., length(slot)));
       }
     } else if (face.z < -.5) {
-      color = mix(color * .24, color * .37, smoothstep(.05, .11, min(paperUV.x, 1. - paperUV.x)));
+      color = mix(vec3(.036, .021, .017), vec3(.067, .038, .026), smoothstep(.05, .11, min(paperUV.x, 1. - paperUV.x)));
     } else {
-      color = paper * .48;
+      color = paper * .29;
     }
     gl_FragColor = vec4(color, 1.);
     #include <colorspace_fragment>
@@ -159,6 +162,7 @@ export function createPhotoAnchors(
   >()
   let hidden: string | undefined
   let hovered: string | undefined
+  let signature = ''
 
   function remove(id: string) {
     const card = cards.get(id)
@@ -170,7 +174,23 @@ export function createPhotoAnchors(
   }
 
   function update(photos: readonly Photo[]) {
-    const ordered = orderedPhotos(photos)
+    const ordered = [...photos].sort(
+      (a, b) =>
+        (a.mountOrder ?? a.order) - (b.mountOrder ?? b.order) ||
+        a.id.localeCompare(b.id),
+    )
+    const nextSignature = JSON.stringify(
+      ordered.map(({ id, mount, displayScale, asset }) => [
+        id,
+        mount,
+        displayScale,
+        asset.width,
+        asset.height,
+        asset.thumbnail,
+      ]),
+    )
+    if (nextSignature === signature) return
+    signature = nextSignature
     const mounts = layoutPhotos(ordered, ornaments)
     const ids = new Set(ordered.map((photo) => photo.id))
     for (const id of cards.keys()) if (!ids.has(id)) remove(id)

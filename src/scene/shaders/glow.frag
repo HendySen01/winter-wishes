@@ -1,3 +1,5 @@
+uniform vec3 uTint;
+uniform float uTintMix;
 uniform float uIntensity;
 varying vec2 vUv;
 
@@ -12,6 +14,7 @@ void main() {
   rays += 0.22 * exp(-abs(diagonal.x) * 113.0 - abs(diagonal.y) * 12.0);
   rays += 0.22 * exp(-abs(diagonal.y) * 113.0 - abs(diagonal.x) * 12.0);
   rays *= 1.0 - smoothstep(0.31, 0.5, r);
-  gl_FragColor = vec4(1.0, 0.63 + 0.28 * rays, 0.26 + 0.39 * rays,
+  vec3 color = mix(vec3(1.0, 0.63 + 0.28 * rays, 0.26 + 0.39 * rays), mix(uTint, vec3(1.), .27 * rays), uTintMix);
+  gl_FragColor = vec4(color,
       uIntensity * (halo * 0.49 + rays * 0.51 + exp(-r * r * 520.0) * 0.27));
 }

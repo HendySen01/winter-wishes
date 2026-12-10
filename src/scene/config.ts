@@ -1,6 +1,5 @@
 export const treeHeight = 4.65
 export const formationDuration = 5.4
-export const turnRate = 0.22
 
 export const qualityProfiles = {
   desktop: {

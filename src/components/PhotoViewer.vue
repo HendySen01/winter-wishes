@@ -21,6 +21,7 @@ const props = defineProps<{
   origin?: DOMRect
   reduced: boolean
   importing: boolean
+  canRemove: boolean
   fullscreen: boolean
   fullscreenLabel: string
   project: (id: string) => DOMRect | undefined
@@ -310,6 +311,7 @@ onUnmounted(() => {
         />
       </button>
       <button
+        v-if="canRemove"
         type="button"
         class="photo-icon"
         :disabled="importing"

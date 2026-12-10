@@ -1,5 +1,4 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { turnRate } from './config'
 
 const initialPitch = 0.135
 const minPitch = -0.11
@@ -209,16 +208,11 @@ export function createOrbit(
         pitch = clamp(pitch + pitchVelocity * dt, minPitch, maxPitch)
         yawVelocity = MathUtils.damp(yawVelocity, 0, 5.8, dt)
         pitchVelocity = MathUtils.damp(pitchVelocity, 0, 7.3, dt)
-        autoSpeed = MathUtils.damp(
-          autoSpeed,
-          idle > 0.7 ? auto * turnRate : 0,
-          3.1,
-          dt,
-        )
+        autoSpeed = MathUtils.damp(autoSpeed, idle > 0.7 ? auto : 0, 3.1, dt)
         yaw += autoSpeed * dt
       } else if (!held && !pointers.size && !motion) {
         // Reduced-motion users can still explicitly enable automatic rotation.
-        yaw += auto * turnRate * dt
+        yaw += auto * dt
       }
       zoom = motion ? MathUtils.damp(zoom, zoomTarget, 13, dt) : zoomTarget
       // Reserve space for the overlays on short displays and for bough tips in portrait.

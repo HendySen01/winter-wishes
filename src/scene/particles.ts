@@ -140,6 +140,11 @@ export function createParticles(
     uPixelRatio: { value: 1 },
     uMotion: { value: 1 },
     uMode: { value: mode },
+    uBrightness: { value: 1 },
+    uSize: { value: 1 },
+    uTintMix: { value: 0 },
+    uPrimary: { value: new Color() },
+    uSecondary: { value: new Color() },
   }
   const material = new ShaderMaterial({
     vertexShader,

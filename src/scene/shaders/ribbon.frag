@@ -1,3 +1,6 @@
+uniform vec3 uTint;
+uniform float uTintMix;
+uniform float uBrightness;
 uniform float uReveal;
 uniform float uTime;
 uniform float uOpacity;
@@ -10,5 +13,6 @@ void main() {
   float segment = 0.5 + 0.5 * sin(vUv.x * 53.0 + sin(vUv.x * 26.0) * 1.2);
   float facing = abs(normalize(vNormal).z);
   vec3 light = mix(vec3(0.98, 0.52, 0.46), vec3(1.0, 0.80, 0.67), segment * 0.65 + stream * 0.34);
-  gl_FragColor = vec4(light, reveal * uOpacity * (0.2 + 0.8 * facing) * (0.64 + segment * 0.24 + stream * 0.38));
+  light = mix(light, mix(uTint * .75, mix(uTint, vec3(1.0), .42), segment), uTintMix);
+  gl_FragColor = vec4(light, reveal * uBrightness * uOpacity * (0.2 + 0.8 * facing) * (0.64 + segment * 0.24 + stream * 0.38));
 }
