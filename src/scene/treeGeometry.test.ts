@@ -6,7 +6,6 @@ import {
   sampleNeedle,
   seededRandom,
 } from './treeGeometry'
-import { createPhotoAnchors } from './photos'
 
 describe('tree coordinates', () => {
   it('reproduces the same seeded needle positions', () => {
@@ -84,15 +83,5 @@ describe('tree coordinates', () => {
       expect(distance).toBeGreaterThan(-0.17)
       expect(distance).toBeLessThan(0.065)
     }
-  })
-
-  it('places configured photo anchors in tree-local coordinates', () => {
-    expect(createPhotoAnchors().children).toHaveLength(0)
-    const group = createPhotoAnchors([
-      { id: 'test', position: [1, 2, 3], width: 0.5, height: 0.4 },
-    ])
-    const anchor = group.getObjectByName('test')
-    expect(anchor?.position.toArray()).toEqual([1, 2, 3])
-    expect(anchor?.userData).toEqual({ width: 0.5, height: 0.4 })
   })
 })

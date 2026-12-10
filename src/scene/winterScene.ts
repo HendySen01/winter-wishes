@@ -1,5 +1,7 @@
 import {
   Group,
+  Matrix4,
+  Vector3,
   Mesh,
   PerspectiveCamera,
   Points,
@@ -12,14 +14,15 @@ import { formationAt } from './formation'
 import { createOrbit } from './orbit'
 import { createParticles } from './particles'
 import { createPhotoAnchors } from './photos'
-import type { PhotoAnchorConfig } from './photos'
+import type { Photo } from '../memories/model'
 
 interface SceneOptions {
   reducedMotion: boolean
   autoRotate: boolean
   onContextChange: (lost: boolean) => void
   onFormationChange: (forming: boolean) => void
-  photos?: readonly PhotoAnchorConfig[]
+  photos: readonly Photo[]
+  onPhotoOpen: (id: string) => void
 }
 
 export function createWinterScene(
@@ -58,6 +61,16 @@ export function createWinterScene(
   const { ribbon, reveal: ribbonReveal, time: ribbonTime } = createRibbon()
   const ornaments = createOrnaments()
   const star = createStar()
+  const instance = new Matrix4()
+  const ornamentCenters = Array.from(
+    { length: ornaments.mesh.count },
+    (_, index) => {
+      ornaments.mesh.getMatrixAt(index, instance)
+      return new Vector3().setFromMatrixPosition(instance)
+    },
+  )
+  const photos = createPhotoAnchors(ornamentCenters, requestFrame)
+  photos.update(options.photos)
   const batches = [needles, snow, dust, ribbonPoints]
   tree.add(
     needles.points,
@@ -65,7 +78,7 @@ export function createWinterScene(
     ribbonPoints.points,
     ornaments.mesh,
     star.root,
-    createPhotoAnchors(options.photos),
+    photos.group,
   )
   scene.add(tree, snow.points, dust.points)
 
@@ -80,7 +93,48 @@ export function createWinterScene(
   let animatingFormation = !reduced
   let lost = false
   let disposed = false
-  const orbit = createOrbit(surface, requestFrame)
+  let viewing = false
+  let mouse: { x: number; y: number } | undefined
+  const orbit = createOrbit(surface, requestFrame, {
+    pick,
+    open: options.onPhotoOpen,
+  })
+
+  function blockers() {
+    // Ball geometry fully matches its CPU-side instances once revealed.
+    return ornaments.reveal.value >= 0.91 ? [ornaments.mesh] : []
+  }
+
+  function pick(x: number, y: number) {
+    if (viewing || lost || elapsed < 4.72) return
+    const rect = surface.getBoundingClientRect()
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
+      return
+    return photos.pick(
+      camera,
+      ((x - rect.left) / rect.width) * 2 - 1,
+      1 - ((y - rect.top) / rect.height) * 2,
+      blockers(),
+    )
+  }
+
+  surface.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerType !== 'mouse') return
+      mouse = { x: event.clientX, y: event.clientY }
+      requestFrame()
+    },
+    { signal },
+  )
+  surface.addEventListener(
+    'pointerleave',
+    () => {
+      mouse = undefined
+      requestFrame()
+    },
+    { signal },
+  )
 
   function requestFrame() {
     if (!frame && !document.hidden && !lost && !disposed)
@@ -104,7 +158,7 @@ export function createWinterScene(
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0
     lastFrame = now
     lifetime += dt
-    elapsed = Math.min(formationDuration, elapsed + dt)
+    if (!viewing) elapsed = Math.min(formationDuration, elapsed + dt)
     const phases = formationAt(elapsed)
     if (phases.complete) setForming(false)
 
@@ -131,9 +185,16 @@ export function createWinterScene(
     star.root.rotation.y = -tree.rotation.y
     star.glow.quaternion.copy(camera.quaternion)
     star.mesh.rotation.y = 0.16 * Math.sin(time * 0.6)
+    photos.animate(elapsed)
+    scene.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    const hovered =
+      mouse && !orbit.interacting() ? pick(mouse.x, mouse.y) : undefined
+    photos.hover(hovered)
+    surface.classList.toggle('has-photo', Boolean(hovered))
     renderer.render(scene, camera)
 
-    if (!reduced || auto || animatingFormation) requestFrame()
+    if (!reduced || (!viewing && (auto || animatingFormation))) requestFrame()
     else lastFrame = 0
   }
 
@@ -158,6 +219,7 @@ export function createWinterScene(
 
   function releaseSceneResources() {
     scene.traverse((object) => {
+      if (object.parent === photos.group) return
       if (object instanceof Mesh || object instanceof Points) {
         object.geometry.dispose()
         const materials = Array.isArray(object.material)
@@ -204,6 +266,26 @@ export function createWinterScene(
   options.onFormationChange(animatingFormation)
 
   return {
+    setPhotos(value: readonly Photo[]) {
+      photos.update(value)
+      requestFrame()
+    },
+    setViewer(active: boolean, id?: string) {
+      if (viewing !== active) orbit.hold(active)
+      viewing = active
+      mouse = undefined
+      photos.hide(id)
+      requestFrame()
+    },
+    projectPhoto(id: string) {
+      if (!lost)
+        return photos.project(
+          id,
+          camera,
+          surface.getBoundingClientRect(),
+          blockers(),
+        )
+    },
     replay() {
       elapsed = 0
       setForming(true)
@@ -229,6 +311,7 @@ export function createWinterScene(
       observer.disconnect()
       listeners.abort()
       orbit.dispose()
+      photos.dispose()
       releaseSceneResources()
       renderer.dispose()
       renderer.forceContextLoss()

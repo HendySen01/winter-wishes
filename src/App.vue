@@ -1,9 +1,22 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+} from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
 import { Hand, Mouse, Sparkle } from '@lucide/vue'
 import LocaleSwitch from './components/LocaleSwitch.vue'
 import SceneControls from './components/SceneControls.vue'
+import PhotoTools from './components/PhotoTools.vue'
+import PhotoViewer from './components/PhotoViewer.vue'
+import { adjacentPhoto, photoLimit, samplePhotos } from './memories/model'
+import type { Photo } from './memories/model'
+import { createLocalPhotoResources } from './memories/resources'
+import type { ImportIssue } from './memories/resources'
 import { useLocalizedDocument } from './i18n'
 import { createWinterScene } from './scene/winterScene'
 import type { WinterScene } from './scene/winterScene'
@@ -23,6 +36,123 @@ const { t } = useI18n({ useScope: 'global' })
 useLocalizedDocument()
 const listeners = new AbortController()
 let scene: WinterScene | undefined
+const tools = ref<InstanceType<typeof PhotoTools>>()
+const photos = shallowRef<readonly Photo[]>(samplePhotos)
+const viewer = shallowRef<{ id: string; origin?: DOMRect }>()
+const currentIndex = computed(() =>
+  photos.value.findIndex(({ id }) => id === viewer.value?.id),
+)
+const currentPhoto = computed(() => photos.value[currentIndex.value])
+const reduced = ref(false)
+const importing = ref(false)
+const issues = ref<Partial<Record<ImportIssue, number>>>({})
+const added = ref<number | null>(null)
+const resources = createLocalPhotoResources()
+let restoreFocus: HTMLElement | undefined
+let destroyed = false
+const fullscreenLabel = computed(() =>
+  t(
+    expanded.value
+      ? 'controls.exitExpanded'
+      : fullscreen.value
+        ? 'controls.exitFullscreen'
+        : fullscreenSupported.value
+          ? 'controls.fullscreen'
+          : 'controls.expandLabel',
+  ),
+)
+
+function openPhoto(id: string, fromTree = false) {
+  if (!photos.value.some((photo) => photo.id === id) || viewer.value) return
+  const projection = scene?.projectPhoto(id)
+  restoreFocus = fromTree
+    ? surface.value
+    : (document.activeElement as HTMLElement)
+  viewer.value = { id, origin: fromTree ? projection : undefined }
+  scene?.setViewer(true, projection ? id : undefined)
+}
+
+function selectPhoto(id: string) {
+  viewer.value = { id }
+  scene?.setViewer(true, scene.projectPhoto(id) ? id : undefined)
+}
+
+function navigatePhoto(step: number) {
+  if (!viewer.value) return
+  const next = adjacentPhoto(photos.value, viewer.value.id, step)
+  if (next && next.id !== viewer.value.id) selectPhoto(next.id)
+}
+
+async function closePhoto() {
+  viewer.value = undefined
+  scene?.setViewer(false)
+  await nextTick()
+  if (restoreFocus?.isConnected && !restoreFocus.matches(':disabled')) {
+    restoreFocus.focus({ preventScroll: true })
+  } else tools.value?.focusAlbum()
+  restoreFocus = undefined
+}
+
+function setPhotos(next: readonly Photo[]) {
+  const previous = photos.value
+  const ids = new Set(next.map(({ id }) => id))
+  const active = viewer.value?.id
+  const nextActive =
+    active && !ids.has(active)
+      ? next[Math.min(currentIndex.value, next.length - 1)]
+      : undefined
+  photos.value = next
+  scene?.setPhotos(next)
+  if (active && !ids.has(active)) {
+    if (nextActive) selectPhoto(nextActive.id)
+    else void closePhoto()
+  }
+  for (const photo of previous) if (!ids.has(photo.id)) resources.release(photo)
+}
+
+function removePhoto(id: string) {
+  if (!importing.value)
+    setPhotos(photos.value.filter((photo) => photo.id !== id))
+}
+
+function replacePhotos(next: readonly Photo[]) {
+  if (importing.value) return
+  issues.value = {}
+  added.value = null
+  setPhotos(next)
+}
+
+async function importPhotos(files: File[]) {
+  if (importing.value) return
+  importing.value = true
+  issues.value = {}
+  added.value = null
+  const next = [...photos.value]
+  const failures: Partial<Record<ImportIssue, number>> = {}
+  let order = Math.max(-1, ...next.map((photo) => photo.order)) + 1
+  try {
+    for (const [index, file] of files.entries()) {
+      if (destroyed) return
+      if (next.length >= photoLimit) {
+        failures.limit = files.length - index
+        break
+      }
+      const result = await resources.prepare(file, order)
+      if (destroyed) return
+      if (typeof result === 'string')
+        failures[result] = (failures[result] ?? 0) + 1
+      else {
+        next.push(result)
+        order++
+      }
+    }
+    issues.value = failures
+    added.value = next.length - photos.value.length
+    setPhotos(next)
+  } finally {
+    importing.value = false
+  }
+}
 
 function toggleRotation() {
   rotating.value = !rotating.value
@@ -57,6 +187,7 @@ async function toggleFullscreen() {
 onMounted(() => {
   if (!surface.value) return
   const media = matchMedia('(prefers-reduced-motion: reduce)')
+  reduced.value = media.matches
   rotating.value = !media.matches
   fullscreenSupported.value = Boolean(
     document.fullscreenEnabled && shell.value?.requestFullscreen,
@@ -67,13 +198,14 @@ onMounted(() => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Escape') expanded.value = false
+      if (event.key === 'Escape' && !viewer.value) expanded.value = false
     },
     { signal: listeners.signal },
   )
   media.addEventListener(
     'change',
     (event) => {
+      reduced.value = event.matches
       scene?.setReducedMotion(event.matches)
       if (event.matches && rotating.value) toggleRotation()
     },
@@ -84,6 +216,8 @@ onMounted(() => {
     scene = createWinterScene(surface.value, {
       reducedMotion: media.matches,
       autoRotate: rotating.value,
+      photos: photos.value,
+      onPhotoOpen: (id) => openPhoto(id, true),
       onContextChange(lost) {
         available.value = !lost
         message.value = lost ? 'scene.reconnecting' : null
@@ -101,14 +235,16 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  destroyed = true
   listeners.abort()
   scene?.dispose()
+  resources.dispose()
 })
 </script>
 
 <template>
   <main ref="shell" class="experience" :class="{ expanded }">
-    <header class="masthead">
+    <header class="masthead" :inert="Boolean(currentPhoto)">
       <div class="brand" lang="en">
         <span class="brand-mark"
           ><Sparkle :size="17" :stroke-width="1.3" aria-hidden="true"
@@ -118,7 +254,11 @@ onUnmounted(() => {
       <LocaleSwitch />
     </header>
 
-    <section class="scene-frame" aria-labelledby="scene-title">
+    <section
+      class="scene-frame"
+      :inert="Boolean(currentPhoto)"
+      aria-labelledby="scene-title"
+    >
       <div class="scene-heading">
         <I18nT id="scene-title" keypath="scene.title" tag="h1" scope="global">
           <template #accent
@@ -145,7 +285,19 @@ onUnmounted(() => {
       </p>
     </section>
 
-    <footer class="scene-footer">
+    <footer class="scene-footer" :inert="Boolean(currentPhoto)">
+      <PhotoTools
+        ref="tools"
+        :photos="photos"
+        :importing="importing"
+        :issues="issues"
+        :added="added"
+        @open="openPhoto"
+        @load="importPhotos"
+        @remove="removePhoto"
+        @clear="replacePhotos([])"
+        @restore="replacePhotos(samplePhotos)"
+      />
       <SceneControls
         :rotating="rotating"
         :fullscreen="fullscreen || expanded"
@@ -169,5 +321,21 @@ onUnmounted(() => {
         <span class="visually-hidden">{{ t('help.keyboard') }}</span>
       </p>
     </footer>
+    <PhotoViewer
+      v-if="currentPhoto"
+      :photo="currentPhoto"
+      :index="currentIndex"
+      :total="photos.length"
+      :origin="viewer?.origin"
+      :reduced="reduced"
+      :importing="importing"
+      :fullscreen="fullscreen || expanded"
+      :fullscreen-label="fullscreenLabel"
+      :project="(id) => scene?.projectPhoto(id)"
+      @close="closePhoto"
+      @navigate="navigatePhoto"
+      @remove="removePhoto"
+      @fullscreen="toggleFullscreen"
+    />
   </main>
 </template>

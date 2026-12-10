@@ -9,7 +9,16 @@ const maxZoom = 1.65
 const tau = Math.PI * 2
 const clamp = MathUtils.clamp
 
-export function createOrbit(surface: HTMLElement, invalidate: () => void) {
+interface OrbitSelection {
+  pick(x: number, y: number): string | undefined
+  open(id: string): void
+}
+
+export function createOrbit(
+  surface: HTMLElement,
+  invalidate: () => void,
+  selection: OrbitSelection,
+) {
   const listeners = new AbortController()
   const pointers = new Map<number, { x: number; y: number }>()
   const focus = new Vector3(0, 2.73, 0)
@@ -23,6 +32,14 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
   let idle = 1
   let previousMove = 0
   let resetting = false
+  let held = false
+  let gesture: { x: number; y: number; id?: string; moved: boolean } | undefined
+
+  function stopMotion() {
+    resetting = false
+    zoomTarget = zoom
+    yawVelocity = pitchVelocity = autoSpeed = idle = 0
+  }
 
   function zoomBy(factor: number) {
     resetting = false
@@ -31,15 +48,21 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
   }
 
   function pointerDown(event: PointerEvent) {
-    if (
-      (event.pointerType === 'mouse' && event.button !== 0) ||
-      pointers.size >= 2
-    )
-      return
+    if (held || event.button !== 0 || pointers.size >= 2) return
+    if (!pointers.size) {
+      gesture = {
+        x: event.clientX,
+        y: event.clientY,
+        id:
+          Math.abs(yawVelocity) + Math.abs(pitchVelocity) < 0.16
+            ? selection.pick(event.clientX, event.clientY)
+            : undefined,
+        moved: false,
+      }
+    } else if (gesture) gesture.moved = true
     resetting = false
     surface.setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    surface.classList.add('is-dragging')
     yawVelocity = 0
     pitchVelocity = 0
     autoSpeed = 0
@@ -49,7 +72,14 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
 
   function pointerMove(event: PointerEvent) {
     const previous = pointers.get(event.pointerId)
-    if (!previous) return
+    if (!previous || !gesture) return
+    const distance = Math.hypot(
+      event.clientX - gesture.x,
+      event.clientY - gesture.y,
+    )
+    if (!gesture.moved && distance < 7) return
+    gesture.moved = true
+    surface.classList.add('is-dragging')
     const next = { x: event.clientX, y: event.clientY }
     if (pointers.size === 2) {
       for (const [id, other] of pointers) {
@@ -78,7 +108,20 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
       yawVelocity = 0
       pitchVelocity = 0
     }
-    if (!pointers.size) surface.classList.remove('is-dragging')
+    if (event.type !== 'pointerup' && gesture) gesture.moved = true
+    if (!pointers.size) {
+      surface.classList.remove('is-dragging')
+      const tap = gesture
+      gesture = undefined
+      if (
+        event.type === 'pointerup' &&
+        tap?.id &&
+        !tap.moved &&
+        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 7 &&
+        tap.id === selection.pick(event.clientX, event.clientY)
+      )
+        selection.open(tap.id)
+    }
     invalidate()
   }
 
@@ -91,6 +134,7 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
   surface.addEventListener(
     'wheel',
     (event) => {
+      if (held) return
       event.preventDefault()
       const units =
         event.deltaMode === 1
@@ -105,6 +149,7 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
   surface.addEventListener(
     'keydown',
     (event) => {
+      if (held) return
       switch (event.key) {
         case 'ArrowLeft':
           yaw -= 0.18
@@ -158,7 +203,7 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
           pitch = initialPitch
           resetting = false
         }
-      } else if (!pointers.size && motion) {
+      } else if (!held && !pointers.size && motion) {
         idle += dt
         yaw += yawVelocity * dt
         pitch = clamp(pitch + pitchVelocity * dt, minPitch, maxPitch)
@@ -171,7 +216,7 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
           dt,
         )
         yaw += autoSpeed * dt
-      } else if (!pointers.size && !motion) {
+      } else if (!held && !pointers.size && !motion) {
         // Reduced-motion users can still explicitly enable automatic rotation.
         yaw += auto * turnRate * dt
       }
@@ -192,7 +237,25 @@ export function createOrbit(surface: HTMLElement, invalidate: () => void) {
       camera.lookAt(focus)
       return -yaw
     },
+    hold(value: boolean) {
+      held = value
+      stopMotion()
+      if (value) {
+        const captured = [...pointers.keys()]
+        pointers.clear()
+        gesture = undefined
+        for (const id of captured) {
+          if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id)
+        }
+        surface.classList.remove('is-dragging')
+      }
+      invalidate()
+    },
+    interacting() {
+      return pointers.size > 0
+    },
     reset() {
+      if (held) return
       resetting = true
       zoomTarget = 1
       yawVelocity = 0
