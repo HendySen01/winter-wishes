@@ -8,7 +8,9 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
-import { formationDuration, qualityProfiles } from './config'
+import { formationDuration, qualityProfiles, sceneAntialias } from './config'
+import { chooseQuality } from './quality'
+import type { QualityPreference } from './quality'
 import { createOrnaments, createRibbon, createStar } from './decorations'
 import { formationAt } from './formation'
 import { createOrbit } from './orbit'
@@ -21,10 +23,16 @@ import type { SceneSettings } from '../draft/model'
 import type { Photo } from '../memories/model'
 
 interface SceneOptions {
+  quality: QualityPreference
+  snapshot?: {
+    view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
+    elapsed: number
+  }
   reducedMotion: boolean
   autoRotate: boolean
   settings: SceneSettings
   onContextChange: (lost: boolean) => void
+  onFailure: (error: unknown) => void
   onFormationChange: (forming: boolean) => void
   photos: readonly Photo[]
   onPhotoOpen: (id: string) => void
@@ -38,24 +46,45 @@ export function createWinterScene(
   canvas.setAttribute('aria-hidden', 'true')
   const context = canvas.getContext('webgl2', {
     alpha: true,
-    antialias: false,
+    antialias: sceneAntialias,
     depth: true,
     stencil: false,
     powerPreference: 'low-power',
   })
   if (!context) throw new Error('WebGL 2 is unavailable')
-  const renderer = new WebGLRenderer({
-    canvas,
-    context,
-    alpha: true,
-    antialias: false,
+  let renderer: WebGLRenderer
+  try {
+    renderer = new WebGLRenderer({ canvas, context, alpha: true })
+  } catch (error) {
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    throw error
+  }
+  const maxTextureSize = Number(context.getParameter(context.MAX_TEXTURE_SIZE))
+  const maxBufferEdge = Math.min(
+    maxTextureSize,
+    Number(context.getParameter(context.MAX_RENDERBUFFER_SIZE)),
+  )
+  const tier = chooseQuality(options.quality, {
+    maxTextureSize,
+    highPrecision: Boolean(
+      context.getShaderPrecisionFormat(
+        context.FRAGMENT_SHADER,
+        context.HIGH_FLOAT,
+      )?.precision,
+    ),
+    coarsePointer: matchMedia('(pointer: coarse)').matches,
+    pixels: surface.clientWidth * surface.clientHeight,
+    threads: navigator.hardwareConcurrency,
+    memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
   })
+  const quality = qualityProfiles[tier]
+  let shaderFailed = false
+  let checkGpu = true
+  renderer.debug.onShaderError = () => {
+    shaderFailed = true
+  }
   renderer.setClearColor(0x000000, 0)
-  surface.append(canvas)
 
-  const small =
-    matchMedia('(pointer: coarse)').matches || surface.clientWidth < 680
-  const quality = small ? qualityProfiles.mobile : qualityProfiles.desktop
   const scene = new Scene()
   const camera = new PerspectiveCamera(38, 1, 0.12, 80)
   const tree = new Group()
@@ -84,7 +113,11 @@ export function createWinterScene(
       return new Vector3().setFromMatrixPosition(instance)
     },
   )
-  const photos = createPhotoAnchors(ornamentCenters, requestFrame)
+  const photos = createPhotoAnchors(
+    ornamentCenters,
+    requestFrame,
+    Math.min(quality.textureEdge, maxTextureSize),
+  )
   photos.update(options.photos)
   const batches = [needles, snow, dust, ribbonPoints]
   const coreRings = [
@@ -115,11 +148,13 @@ export function createWinterScene(
   let lifetime = 0
   let snowTime = 0
   let reduced = options.reducedMotion
-  let elapsed = reduced ? formationDuration : 0
+  let elapsed = reduced ? formationDuration : (options.snapshot?.elapsed ?? 0)
   let auto = options.autoRotate
-  let animatingFormation = !reduced
+  let animatingFormation = elapsed < formationDuration
   let lost = false
   let disposed = false
+  let failed = false
+  let recovery: ReturnType<typeof setTimeout> | undefined
   let viewing = false
   let sealed = false
   let width = 1
@@ -137,6 +172,7 @@ export function createWinterScene(
     },
     fit,
   )
+  if (options.snapshot?.view) orbit.restore(options.snapshot.view)
 
   function fit(pitch: number) {
     if (cached?.pitch === pitch) return cached.view
@@ -193,7 +229,7 @@ export function createWinterScene(
   )
 
   function requestFrame() {
-    if (!frame && !document.hidden && !lost && !sealed && !disposed)
+    if (!frame && !document.hidden && !lost && !sealed && !disposed && !failed)
       frame = requestAnimationFrame(render)
   }
 
@@ -207,6 +243,22 @@ export function createWinterScene(
     if (forming === animatingFormation) return
     animatingFormation = forming
     options.onFormationChange(forming)
+  }
+
+  function fail(error: unknown) {
+    failed = true
+    suspend()
+    options.onFailure(error)
+  }
+
+  function watchRecovery() {
+    clearTimeout(recovery)
+    if (lost && !document.hidden) {
+      recovery = setTimeout(
+        () => fail(new Error('WebGL context restoration timed out')),
+        8000,
+      )
+    }
   }
 
   function render(now: number) {
@@ -253,7 +305,23 @@ export function createWinterScene(
       mouse && !orbit.interacting() ? pick(mouse.x, mouse.y) : undefined
     photos.hover(hovered)
     surface.classList.toggle('has-photo', Boolean(hovered))
-    renderer.render(scene, camera)
+    try {
+      renderer.render(scene, camera)
+      if (shaderFailed) throw new Error('WebGL shader linking failed')
+      if (checkGpu) {
+        checkGpu = false
+        const gl = renderer.getContext()
+        const error = gl.getError()
+        if (
+          error === gl.OUT_OF_MEMORY ||
+          error === gl.INVALID_FRAMEBUFFER_OPERATION
+        )
+          throw new Error('WebGL could not allocate rendering resources')
+      }
+    } catch (error) {
+      fail(error)
+      return
+    }
 
     if (
       !reduced ||
@@ -264,7 +332,7 @@ export function createWinterScene(
   }
 
   function resize() {
-    if (!surface.clientWidth || !surface.clientHeight) return
+    if (lost || !surface.clientWidth || !surface.clientHeight) return
     width = surface.clientWidth
     height = surface.clientHeight
     cached = undefined
@@ -272,6 +340,7 @@ export function createWinterScene(
       devicePixelRatio,
       quality.pixelRatio,
       Math.sqrt(quality.pixelBudget / (width * height)),
+      maxBufferEdge / Math.max(width, height),
     )
     renderer.setPixelRatio(dpr)
     renderer.setSize(width, height, false)
@@ -306,6 +375,7 @@ export function createWinterScene(
     () => {
       if (document.hidden) suspend()
       else requestFrame()
+      watchRecovery()
     },
     { signal },
   )
@@ -319,6 +389,7 @@ export function createWinterScene(
       // CPU-side scene data will be uploaded again after the context restores.
       releaseSceneResources()
       options.onContextChange(true)
+      watchRecovery()
     },
     { signal },
   )
@@ -326,16 +397,23 @@ export function createWinterScene(
     'webglcontextrestored',
     () => {
       lost = false
+      checkGpu = true
+      clearTimeout(recovery)
       options.onContextChange(false)
       resize()
     },
     { signal },
   )
 
+  surface.append(canvas)
   resize()
   options.onFormationChange(animatingFormation)
 
   return {
+    tier,
+    snapshot() {
+      return { view: orbit.snapshot(), elapsed }
+    },
     setSafeBand(value: SafeBand) {
       if (band?.top === value.top && band.bottom === value.bottom) return
       band = value
@@ -396,15 +474,17 @@ export function createWinterScene(
       if (disposed) return
       disposed = true
       suspend()
+      clearTimeout(recovery)
       observer.disconnect()
       listeners.abort()
       orbit.dispose()
       photos.dispose()
       releaseSceneResources()
       renderer.dispose()
-      renderer.forceContextLoss()
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
       scene.clear()
       canvas.remove()
+      surface.classList.remove('has-photo')
     },
   }
 }

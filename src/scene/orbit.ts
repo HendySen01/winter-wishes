@@ -183,6 +183,15 @@ export function createOrbit(
   )
 
   return {
+    snapshot() {
+      return { yaw, pitch, zoom }
+    },
+    restore(view: { yaw: number; pitch: number; zoom: number }) {
+      yaw = view.yaw
+      pitch = view.pitch
+      zoom = zoomTarget = view.zoom
+      stopMotion()
+    },
     update(
       camera: PerspectiveCamera,
       dt: number,

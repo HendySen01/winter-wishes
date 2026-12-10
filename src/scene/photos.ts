@@ -10,7 +10,7 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import type { Intersection, Object3D, PerspectiveCamera } from 'three'
+import type { Intersection, Object3D, PerspectiveCamera, Texture } from 'three'
 import type { Photo } from '../memories/model'
 import { smoothStep } from './config'
 import { canopyRadius } from './treeGeometry'
@@ -147,6 +147,7 @@ const fragmentShader = /* glsl */ `
 export function createPhotoAnchors(
   ornaments: readonly Vector3[],
   invalidate: () => void,
+  textureEdge = 256,
 ) {
   const group = new Group()
   group.name = 'photo-anchors'
@@ -240,6 +241,19 @@ export function createPhotoAnchors(
         cards.set(photo.id, card)
         material.uniforms.image.value = loader.load(uri, (texture) => {
           if (cards.get(photo.id)?.mesh !== mesh) return
+          const image = texture.image as HTMLImageElement | undefined
+          if (image && Math.max(image.width, image.height) > textureEdge) {
+            const ratio = textureEdge / Math.max(image.width, image.height)
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.max(1, Math.round(image.width * ratio))
+            canvas.height = Math.max(1, Math.round(image.height * ratio))
+            const context = canvas.getContext('2d')
+            if (context) {
+              context.drawImage(image, 0, 0, canvas.width, canvas.height)
+              const resized: Texture = texture
+              resized.image = canvas
+            }
+          }
           material.uniforms.ready.value = 1
           texture.colorSpace = SRGBColorSpace
           invalidate()

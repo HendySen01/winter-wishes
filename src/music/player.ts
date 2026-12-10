@@ -8,6 +8,7 @@ export interface Playback {
   status: PlaybackStatus
   wantsPlayback: boolean
   volume: number
+  volumeAdjustable: boolean
   muted: boolean
 }
 
@@ -17,10 +18,18 @@ export function createMusicPlayer(
 ) {
   const events = new AbortController()
   audio.preload = 'none'
+  let volumeAdjustable = false
+  try {
+    audio.volume = 0.4
+    volumeAdjustable = audio.volume === 0.4
+  } catch {
+    // Some devices expose media volume as read-only.
+  }
   let state: Playback = {
     status: 'idle',
     wantsPlayback: false,
-    volume: 0.4,
+    volume: audio.volume,
+    volumeAdjustable,
     muted: false,
   }
   let source: string | undefined
@@ -57,7 +66,7 @@ export function createMusicPlayer(
     } else if (!source) {
       update({ status: settings.enabled ? 'unavailable' : 'idle' })
     }
-    audio.volume = settings.volume
+    if (volumeAdjustable) audio.volume = settings.volume
     audio.muted = settings.muted
     audio.loop = settings.loop
     update({ volume: audio.volume, muted: audio.muted })
@@ -144,6 +153,7 @@ export function createMusicPlayer(
       }
     },
     volume(value: number) {
+      if (!volumeAdjustable) return
       audio.volume = volumeAt(value)
       update({ volume: audio.volume })
     },

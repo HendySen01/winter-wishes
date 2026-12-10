@@ -8,6 +8,7 @@ describe('rotational envelope framing', () => {
     [805, 900],
     [320, 568],
     [390, 844],
+    [667, 375],
     [844, 390],
   ])('fits %i by %i at maximum size and across pitches', (width, height) => {
     const band = { top: height * 0.2, bottom: height * 0.78 }

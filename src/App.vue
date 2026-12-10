@@ -17,6 +17,7 @@ import {
   Mouse,
   Pencil,
   RotateCcw,
+  Settings2,
   Sparkle,
 } from '@lucide/vue'
 import LocaleSwitch from './components/LocaleSwitch.vue'
@@ -26,7 +27,11 @@ import PhotoViewer from './components/PhotoViewer.vue'
 import GiftOpening from './components/GiftOpening.vue'
 import WinterLetter from './components/WinterLetter.vue'
 import AudioControls from './components/AudioControls.vue'
+import FallbackTree from './components/FallbackTree.vue'
 import { observeSafeBand } from './scene/framing'
+import type { SafeBand } from './scene/framing'
+import { isQualityPreference, loadQuality, saveQuality } from './scene/quality'
+import { formationDuration } from './scene/config'
 import { createMusicPlayer } from './music/player'
 import type { Playback } from './music/player'
 import { builtinAudio, defaultMusic, normalizeMusic } from './music/model'
@@ -40,7 +45,6 @@ import type { Photo } from './memories/model'
 import { createLocalPhotoResources } from './memories/resources'
 import type { ImportIssue } from './memories/resources'
 import { useLocalizedDocument } from './i18n'
-import { createWinterScene } from './scene/winterScene'
 import type { WinterScene } from './scene/winterScene'
 import {
   cardText,
@@ -75,20 +79,29 @@ const props = defineProps<{
 const shell = ref<HTMLElement>()
 const heading = ref<HTMLElement>()
 const footer = ref<HTMLElement>()
+const sceneSettings = ref<HTMLDetailsElement>()
 const surface = ref<HTMLDivElement>()
 const rotating = ref(true)
 const fullscreen = ref(false)
 const expanded = ref(false)
 const fullscreenSupported = ref(false)
 const available = ref(false)
-const message = ref<
-  'scene.loading' | 'scene.reconnecting' | 'scene.unavailable' | null
->('scene.loading')
+const fallback = ref(false)
+const renderFailed = ref(false)
+const quality = ref(loadQuality())
+const activeTier = ref<WinterScene['tier']>()
+const fallbackReveal = ref(0)
+const sceneBand = ref<SafeBand>()
+const message = ref<'scene.loading' | 'scene.reconnecting' | null>(
+  'scene.loading',
+)
 const forming = ref(false)
 const { t } = useI18n({ useScope: 'global' })
 useLocalizedDocument()
 const listeners = new AbortController()
 let scene: WinterScene | undefined
+let snapshot: ReturnType<WinterScene['snapshot']> | undefined
+let renderRequest = 0
 const editor = ref<InstanceType<typeof DraftEditor>>()
 const albumButton = ref<HTMLButtonElement>()
 const editButton = ref<HTMLButtonElement>()
@@ -115,6 +128,7 @@ const playback = shallowRef<Playback>({
   status: 'idle',
   wantsPlayback: false,
   volume: draft.value.music.volume,
+  volumeAdjustable: true,
   muted: draft.value.music.muted,
 })
 const player = createMusicPlayer((state) => {
@@ -146,7 +160,7 @@ const overlay = shallowRef<
 const viewer = computed(() =>
   overlay.value?.kind === 'photo' ? overlay.value : undefined,
 )
-watch([gated, mode, giftStage], async () => {
+watch([gated, mode, giftStage, fallback], async () => {
   scene?.setSealed(gated.value)
   await nextTick()
   safeBand?.read()
@@ -173,6 +187,22 @@ const fullscreenLabel = computed(() =>
           : 'controls.expandLabel',
   ),
 )
+
+const sceneControls = computed(() => ({
+  rotating: rotating.value,
+  rotationStopped: draft.value.scene.rotationSpeed === 0,
+  fullscreen: fullscreen.value || expanded.value,
+  fullscreenSupported: fullscreenSupported.value,
+  expanded: expanded.value,
+  available: available.value,
+  canReplay: available.value || fallback.value,
+}))
+const sceneActions = {
+  replay: replayScene,
+  rotation: toggleRotation,
+  reset: () => scene?.resetView(),
+  fullscreen: toggleFullscreen,
+}
 
 function openPhoto(id: string, fromTree = false) {
   if (
@@ -445,18 +475,32 @@ function startGift() {
   scene?.setSealed(true)
 }
 
+function finishFormation() {
+  forming.value = false
+  if (mode.value === 'gift')
+    giftStage.value = nextGiftStage(giftStage.value, 'ready')
+}
+
+function playFallback() {
+  fallbackReveal.value++
+  if (snapshot) snapshot.elapsed = formationDuration
+  finishFormation()
+}
+
 function revealGift() {
   if (mode.value !== 'gift' || giftStage.value !== 'opening') return
   cancelOpening()
   giftStage.value = nextGiftStage(giftStage.value, 'reveal')
   scene?.setSealed(false)
   scene?.replay(reduced.value)
-  if (!scene || reduced.value)
-    giftStage.value = nextGiftStage(giftStage.value, 'ready')
+  if (!scene && snapshot) snapshot.elapsed = 0
+  if (fallback.value) playFallback()
+  else if (reduced.value) finishFormation()
   void nextTick(() => {
     safeBand?.read()
-    if (available.value) surface.value?.focus({ preventScroll: true })
-    else albumButton.value?.focus({ preventScroll: true })
+    if (fallback.value && !albumButton.value?.disabled)
+      albumButton.value?.focus({ preventScroll: true })
+    else surface.value?.focus({ preventScroll: true })
   })
 }
 
@@ -471,9 +515,12 @@ function openGift() {
 function replayScene() {
   if (mode.value === 'gift') {
     giftStage.value = nextGiftStage(giftStage.value, 'replay')
+  }
+  if (fallback.value) playFallback()
+  else {
     scene?.replay(reduced.value)
-    if (reduced.value) giftStage.value = nextGiftStage(giftStage.value, 'ready')
-  } else scene?.replay()
+    if (reduced.value) finishFormation()
+  }
 }
 
 function readLetter() {
@@ -493,7 +540,9 @@ function toggleRotation() {
 }
 
 function syncFullscreen() {
-  fullscreen.value = document.fullscreenElement === shell.value
+  fullscreen.value = Boolean(
+    shell.value && document.fullscreenElement === shell.value,
+  )
 }
 
 async function toggleFullscreen() {
@@ -503,18 +552,99 @@ async function toggleFullscreen() {
   }
   if (!shell.value) return
   if (fullscreen.value) {
-    await document.exitFullscreen()
+    try {
+      await document.exitFullscreen()
+    } catch {
+      syncFullscreen()
+    }
     return
   }
   if (fullscreenSupported.value) {
     try {
       await shell.value.requestFullscreen()
-      return
+      syncFullscreen()
+      if (fullscreen.value) return
     } catch {
       fullscreenSupported.value = false
     }
   }
   expanded.value = true
+}
+
+function stopScene() {
+  if (!scene) return
+  snapshot = scene.snapshot()
+  scene.dispose()
+  scene = undefined
+}
+
+function useFallback(error?: unknown) {
+  renderRequest++
+  stopScene()
+  available.value = false
+  fallback.value = true
+  renderFailed.value = error !== undefined
+  message.value = null
+  if (error !== undefined)
+    console.warn('Winter Wishes switched to the illustrated scene.', error)
+  playFallback()
+}
+
+async function startScene() {
+  const request = ++renderRequest
+  stopScene()
+  available.value = false
+  renderFailed.value = false
+  message.value = 'scene.loading'
+  try {
+    const { createWinterScene } = await import('./scene/winterScene')
+    if (request !== renderRequest || destroyed || !surface.value) return
+    scene = createWinterScene(surface.value, {
+      quality: quality.value,
+      snapshot:
+        snapshot ??
+        (canExplore.value && mode.value === 'gift'
+          ? { elapsed: formationDuration }
+          : undefined),
+      reducedMotion: reduced.value,
+      autoRotate: rotating.value,
+      settings: draft.value.scene,
+      photos: photos.value,
+      onPhotoOpen: (id) => openPhoto(id, true),
+      onContextChange(lost) {
+        available.value = !lost
+        message.value = lost ? 'scene.reconnecting' : null
+      },
+      onFailure: useFallback,
+      onFormationChange(value) {
+        forming.value = value
+        if (!value) finishFormation()
+      },
+    })
+    scene.setSealed(gated.value)
+    scene.setViewer(Boolean(overlay.value), viewer.value?.id)
+    if (sceneBand.value) scene.setSafeBand(sceneBand.value)
+    activeTier.value = scene.tier
+    fallback.value = false
+    available.value = true
+    message.value = null
+  } catch (error) {
+    if (request === renderRequest && !destroyed) useFallback(error)
+  }
+}
+
+function changeQuality(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (!isQualityPreference(value) || value === quality.value) return
+  quality.value = value
+  saveQuality(value)
+  if (!fallback.value) void startScene()
+}
+
+function switchRendering() {
+  sceneSettings.value?.querySelector('summary')?.focus({ preventScroll: true })
+  if (fallback.value) void startScene()
+  else useFallback()
 }
 
 onMounted(() => {
@@ -538,7 +668,11 @@ onMounted(() => {
     'keydown',
     (event) => {
       if (event.key !== 'Escape' || overlay.value) return
-      if (mode.value === 'editor') void leaveEditor('scene')
+      if (sceneSettings.value?.open) {
+        sceneSettings.value.open = false
+        sceneSettings.value.querySelector('summary')?.focus()
+      } else if (expanded.value) expanded.value = false
+      else if (mode.value === 'editor') void leaveEditor('scene')
       else if (visitor.value && !props.visitorOnly) void edit()
       else expanded.value = false
     },
@@ -555,38 +689,18 @@ onMounted(() => {
     { signal: listeners.signal },
   )
 
-  try {
-    scene = createWinterScene(surface.value, {
-      reducedMotion: media.matches,
-      autoRotate: rotating.value,
-      settings: draft.value.scene,
-      photos: photos.value,
-      onPhotoOpen: (id) => openPhoto(id, true),
-      onContextChange(lost) {
-        available.value = !lost
-        message.value = lost ? 'scene.reconnecting' : null
+  if (heading.value && footer.value) {
+    safeBand = observeSafeBand(
+      surface.value,
+      heading.value,
+      footer.value,
+      (band) => {
+        sceneBand.value = band
+        scene?.setSafeBand(band)
       },
-      onFormationChange(value) {
-        forming.value = value
-        if (!value && mode.value === 'gift')
-          giftStage.value = nextGiftStage(giftStage.value, 'ready')
-      },
-    })
-    scene.setSealed(gated.value)
-    if (heading.value && footer.value) {
-      safeBand = observeSafeBand(
-        surface.value,
-        heading.value,
-        footer.value,
-        scene.setSafeBand,
-      )
-    }
-    available.value = true
-    message.value = null
-  } catch (error) {
-    console.warn('Winter Wishes could not start the 3D scene.', error)
-    message.value = 'scene.unavailable'
+    )
   }
+  void startScene()
 })
 
 onUnmounted(() => {
@@ -594,7 +708,7 @@ onUnmounted(() => {
   listeners.abort()
   cancelOpening()
   safeBand?.dispose()
-  scene?.dispose()
+  stopScene()
   player.dispose()
   audioResources.dispose()
   resources.dispose()
@@ -656,17 +770,39 @@ onUnmounted(() => {
         <div
           ref="surface"
           class="scene-surface"
-          :tabindex="available ? 0 : undefined"
+          :class="{ 'has-fallback': fallback }"
+          :tabindex="available ? 0 : -1"
           role="region"
-          :aria-label="t('scene.interactive')"
-          aria-describedby="scene-help"
-        ></div>
+          :aria-label="
+            t(fallback ? 'quality.illustrated' : 'scene.interactive')
+          "
+          :aria-describedby="available ? 'scene-help' : undefined"
+        >
+          <FallbackTree
+            v-if="fallback && !gated"
+            :key="fallbackReveal"
+            :band="sceneBand"
+            :settings="draft.scene"
+            :reduced="reduced"
+          />
+        </div>
         <p
           class="scene-message"
           :class="{ 'visually-hidden': !message }"
           role="status"
         >
-          {{ t(message ?? (forming ? 'scene.forming' : 'scene.ready')) }}
+          {{
+            t(
+              message ??
+                (fallback
+                  ? renderFailed
+                    ? 'quality.failed'
+                    : 'quality.illustrated'
+                  : forming
+                    ? 'scene.forming'
+                    : 'scene.ready'),
+            )
+          }}
         </p>
       </section>
 
@@ -694,12 +830,13 @@ onUnmounted(() => {
             type="button"
             class="editor-button"
             aria-controls="draft-editor"
+            :aria-label="t(visitor ? 'editor.return' : 'editor.edit')"
             :aria-expanded="false"
             @click="edit"
           >
-            <Pencil :size="15" aria-hidden="true" />{{
+            <Pencil :size="15" aria-hidden="true" /><span>{{
               t(visitor ? 'editor.return' : 'editor.edit')
-            }}
+            }}</span>
           </button>
           <button
             v-if="mode === 'scene'"
@@ -727,6 +864,57 @@ onUnmounted(() => {
           >
             <RotateCcw :size="15" aria-hidden="true" />
           </button>
+          <details ref="sceneSettings" class="scene-settings">
+            <summary
+              class="editor-button editor-icon"
+              :aria-label="t('quality.settings')"
+              :title="t('quality.settings')"
+            >
+              <Settings2 :size="16" aria-hidden="true" />
+            </summary>
+            <div class="scene-settings-panel">
+              <SceneControls
+                class="scene-controls-compact"
+                v-bind="sceneControls"
+                v-on="sceneActions"
+              />
+              <label class="quality-field">
+                {{ t('quality.label') }}
+                <select :value="quality" @change="changeQuality">
+                  <option value="auto">{{ t('quality.auto') }}</option>
+                  <option value="ultra">{{ t('quality.ultra') }}</option>
+                  <option value="standard">{{ t('quality.standard') }}</option>
+                  <option value="lite">{{ t('quality.lite') }}</option>
+                </select>
+              </label>
+              <p v-if="available && activeTier" role="status">
+                {{ t('quality.active', { tier: t('quality.' + activeTier) }) }}
+              </p>
+              <p v-if="fallback">
+                {{ t(renderFailed ? 'quality.failed' : 'quality.illustrated') }}
+              </p>
+              <p v-if="fallback && !visitorOnly">
+                {{ t('quality.savedScene') }}
+              </p>
+              <button
+                v-if="fallback"
+                type="button"
+                class="editor-button"
+                :disabled="message === 'scene.loading'"
+                @click="switchRendering"
+              >
+                {{ t('quality.retry') }}
+              </button>
+              <button
+                v-else
+                type="button"
+                class="editor-button"
+                @click="switchRendering"
+              >
+                {{ t('quality.useIllustrated') }}
+              </button>
+            </div>
+          </details>
         </div>
         <div v-if="visitor && draft.music.enabled" class="visitor-audio">
           <AudioControls
@@ -738,18 +926,11 @@ onUnmounted(() => {
           />
         </div>
         <SceneControls
-          :rotating="rotating"
-          :rotation-stopped="draft.scene.rotationSpeed === 0"
-          :fullscreen="fullscreen || expanded"
-          :fullscreen-supported="fullscreenSupported"
-          :expanded="expanded"
-          :available="available"
-          @replay="replayScene"
-          @rotation="toggleRotation"
-          @reset="scene?.resetView()"
-          @fullscreen="toggleFullscreen"
+          class="scene-controls-inline"
+          v-bind="sceneControls"
+          v-on="sceneActions"
         />
-        <p id="scene-help" class="scene-help">
+        <p v-if="available" id="scene-help" class="scene-help">
           <span class="desktop-help"
             ><Mouse :size="13" aria-hidden="true" /> {{ t('help.drag') }}
             <b aria-hidden="true">·</b> {{ t('help.scroll') }}</span
@@ -823,6 +1004,7 @@ onUnmounted(() => {
       :photo="currentPhoto"
       :index="currentIndex"
       :total="photos.length"
+      :photo-list="fallback ? photos : undefined"
       :origin="viewer?.origin"
       :reduced="reduced"
       :importing="importing"
@@ -832,6 +1014,7 @@ onUnmounted(() => {
       :project="(id) => scene?.projectPhoto(id)"
       @close="closePhoto"
       @navigate="navigatePhoto"
+      @select="selectPhoto"
       @remove="removePhoto"
       @fullscreen="toggleFullscreen"
     />

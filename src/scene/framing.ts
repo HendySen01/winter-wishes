@@ -86,7 +86,9 @@ export function observeSafeBand(
     const canvas = surface.getBoundingClientRect()
     const title = heading.getBoundingClientRect()
     const tools = Array.from(
-      footer.querySelectorAll('.scene-entries, .controls, .visitor-audio'),
+      footer.querySelectorAll(
+        '.scene-entries, .scene-controls-inline, .visitor-audio',
+      ),
     )
       .map((node) => node.getBoundingClientRect())
       .filter((rect) => rect.width > 0 && rect.height > 0)
@@ -100,7 +102,9 @@ export function observeSafeBand(
   }
   const observer = new ResizeObserver(read)
   for (const el of [surface, heading, footer]) observer.observe(el)
-  for (const el of footer.querySelectorAll('.scene-entries, .controls'))
+  for (const el of footer.querySelectorAll(
+    '.scene-entries, .scene-controls-inline',
+  ))
     observer.observe(el)
   read()
   return { read, dispose: () => observer.disconnect() }

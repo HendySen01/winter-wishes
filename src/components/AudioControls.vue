@@ -36,7 +36,7 @@ const { t } = useI18n()
         aria-hidden="true"
       />
     </button>
-    <label v-if="volumeControl" class="audio-volume">
+    <label v-if="volumeControl && state.volumeAdjustable" class="audio-volume">
       <span class="visually-hidden">{{ t('music.volume') }}</span>
       <input
         type="range"
@@ -49,6 +49,9 @@ const { t } = useI18n()
         "
       />
     </label>
+    <span v-else-if="volumeControl" class="audio-status">{{
+      t('music.deviceVolume')
+    }}</span>
     <p
       class="audio-status"
       :class="{

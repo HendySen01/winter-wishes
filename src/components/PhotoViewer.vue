@@ -18,6 +18,7 @@ const props = defineProps<{
   photo: Photo
   index: number
   total: number
+  photoList?: readonly Photo[]
   origin?: DOMRect
   reduced: boolean
   importing: boolean
@@ -28,6 +29,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   navigate: [step: number]
+  select: [id: string]
   close: []
   remove: [id: string]
   fullscreen: []
@@ -211,7 +213,7 @@ onUnmounted(() => {
   <section
     ref="root"
     class="photo-viewer"
-    :class="{ 'is-closing': closing }"
+    :class="{ 'is-closing': closing, 'has-photo-list': photoList?.length }"
     role="dialog"
     aria-modal="true"
     :aria-label="t('photos.album')"
@@ -322,5 +324,29 @@ onUnmounted(() => {
         <Trash2 :size="16" aria-hidden="true" />
       </button>
     </footer>
+    <ul
+      v-if="photoList?.length"
+      class="photo-viewer-list"
+      :aria-label="t('photos.album')"
+    >
+      <li v-for="(item, photoIndex) in photoList" :key="item.id">
+        <button
+          type="button"
+          class="photo-list-thumb"
+          :aria-current="item.id === photo.id ? 'true' : undefined"
+          :aria-label="t('photos.openAt', { index: photoIndex + 1 })"
+          @click="!closing && emit('select', item.id)"
+        >
+          <img
+            :src="item.asset.thumbnail"
+            width="42"
+            height="42"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </button>
+      </li>
+    </ul>
   </section>
 </template>

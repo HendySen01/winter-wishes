@@ -81,7 +81,47 @@ export function imageDimensions(bytes: ArrayBuffer, type: string) {
   }
 }
 
-function resized(source: ImageBitmap, edge: number) {
+async function decodePhoto(file: File, url: typeof URL) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, {
+        imageOrientation: 'from-image',
+      })
+      return {
+        image: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        release: () => bitmap.close(),
+      }
+    } catch {
+      // Older WebKit can decode through an image element if bitmap creation fails.
+    }
+  }
+  const image = new Image()
+  const objectUrl = url.createObjectURL(file)
+  function release() {
+    image.removeAttribute('src')
+    url.revokeObjectURL(objectUrl)
+  }
+  try {
+    image.src = objectUrl
+    await image.decode()
+    return {
+      image,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      release,
+    }
+  } catch (error) {
+    release()
+    throw error
+  }
+}
+
+function resized(
+  source: Awaited<ReturnType<typeof decodePhoto>>,
+  edge: number,
+) {
   const ratio = Math.min(1, edge / Math.max(source.width, source.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(source.width * ratio))
@@ -89,7 +129,7 @@ function resized(source: ImageBitmap, edge: number) {
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D unavailable')
   context.imageSmoothingQuality = 'high'
-  context.drawImage(source, 0, 0, canvas.width, canvas.height)
+  context.drawImage(source.image, 0, 0, canvas.width, canvas.height)
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -130,10 +170,11 @@ export function createLocalPhotoResources(url = URL): PhotoResources {
         if (dimensions[0] * dimensions[1] > pixelMegapixels * 1e6)
           return 'pixels'
         if (disposed) return 'decode'
-        const bitmap = await createImageBitmap(file, {
-          imageOrientation: 'from-image',
-        })
+        const bitmap = await decodePhoto(file, url)
         try {
+          if (disposed || !bitmap.width || !bitmap.height) return 'decode'
+          if (bitmap.width * bitmap.height > pixelMegapixels * 1e6)
+            return 'pixels'
           const thumbnail = await resized(bitmap, thumbnailEdge)
           const viewer = await resized(bitmap, viewerEdge)
           if (disposed) return 'decode'
@@ -156,7 +197,7 @@ export function createLocalPhotoResources(url = URL): PhotoResources {
             throw error
           }
         } finally {
-          bitmap.close()
+          bitmap.release()
         }
       } catch {
         return 'decode'

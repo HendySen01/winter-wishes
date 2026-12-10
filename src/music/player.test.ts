@@ -25,8 +25,7 @@ class Media extends EventTarget {
   load() {}
 }
 
-function setup() {
-  const media = new Media()
+function setup(media = new Media()) {
   let state: Playback | undefined
   const player = createMusicPlayer(
     (next) => {
@@ -35,7 +34,7 @@ function setup() {
     media as unknown as HTMLAudioElement,
   )
   player.configure('/test.wav', defaultMusic())
-  return { media, player, status: () => state?.status }
+  return { media, player, status: () => state?.status, state: () => state }
 }
 
 describe('draft music and browser player', () => {
@@ -70,6 +69,30 @@ describe('draft music and browser player', () => {
     expect(media.play).toHaveBeenCalledOnce()
     await player.play()
     expect(status()).toBe('playing')
+    player.dispose()
+  })
+
+  it('reports unavailable audio separately from blocked playback', async () => {
+    const { media, player, state } = setup()
+    media.play.mockRejectedValueOnce(
+      new DOMException('Unsupported', 'NotSupportedError'),
+    )
+    await player.play()
+    expect(state()).toMatchObject({
+      status: 'unavailable',
+      wantsPlayback: false,
+    })
+    player.dispose()
+  })
+
+  it('leaves system volume alone when media volume writes are ignored', () => {
+    const device = new Media()
+    Object.defineProperty(device, 'volume', { get: () => 1, set: () => {} })
+    const { player, state } = setup(device)
+    player.volume(0.2)
+    expect(state()).toMatchObject({ volume: 1, volumeAdjustable: false })
+    player.mute(true)
+    expect(device.muted).toBe(true)
     player.dispose()
   })
 

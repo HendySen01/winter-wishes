@@ -63,24 +63,18 @@ watch(
             ><Sparkle :size="23" :stroke-width="1.2"
           /></span>
         </span>
+        <span v-if="!opening" class="editor-button gift-open-button">
+          {{ t('gift.open') }}<ArrowRight :size="16" aria-hidden="true" />
+        </span>
       </button>
-      <div class="gift-buttons">
+      <div v-if="opening" class="gift-buttons">
         <button
-          v-if="opening"
           ref="skipButton"
           type="button"
           class="editor-button"
           @click="emit('skip')"
         >
           {{ t('gift.skip') }}
-        </button>
-        <button
-          v-else
-          type="button"
-          class="editor-button gift-open-button"
-          @click="emit('open')"
-        >
-          {{ t('gift.open') }}<ArrowRight :size="16" aria-hidden="true" />
         </button>
       </div>
     </div>

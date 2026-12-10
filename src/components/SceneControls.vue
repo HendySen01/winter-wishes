@@ -18,6 +18,7 @@ const props = defineProps<{
   fullscreenSupported: boolean
   expanded: boolean
   available: boolean
+  canReplay: boolean
 }>()
 defineEmits<{
   replay: []
@@ -41,7 +42,7 @@ const fullscreenLabel = computed(() => {
     <button
       class="replay-button"
       type="button"
-      :disabled="!available"
+      :disabled="!canReplay"
       :title="t('controls.replayLabel')"
       :aria-label="t('controls.replayLabel')"
       @click="$emit('replay')"
@@ -100,7 +101,6 @@ const fullscreenLabel = computed(() => {
     </button>
     <button
       type="button"
-      :disabled="!available"
       :title="fullscreenLabel"
       :aria-label="fullscreenLabel"
       @click="$emit('fullscreen')"
