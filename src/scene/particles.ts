@@ -8,18 +8,19 @@ import {
   Vector3,
 } from 'three'
 import { ribbonPosition, sampleNeedle, seededRandom } from './treeGeometry'
+import { treeHeight } from './config'
 import vertexShader from './shaders/particles.vert?raw'
 import fragmentShader from './shaders/particles.frag?raw'
 import type { SceneQuality } from './config'
 
 const tau = Math.PI * 2
 const colors = [
-  '#e06250',
-  '#f78c69',
-  '#ffb990',
-  '#ffd6a8',
-  '#fff2d7',
-  '#ffa4a4',
+  '#e2a875',
+  '#f6ca98',
+  '#ffdfb7',
+  '#ffe9cb',
+  '#fff5e7',
+  '#f1b1bc',
 ]
 const palette = colors.map((hex) => new Color(hex).convertLinearToSRGB())
 
@@ -73,30 +74,42 @@ export function createParticles(
                     ? 5
                     : 4
         ]
-      size = chance > 0.951 ? 2.75 + random() * 2.25 : 1.15 + random() * 1.55
-      alpha = 0.45 + Math.pow(random(), 0.59) * 0.5
+      const height = point.y / treeHeight
+      size = chance > 0.959 ? 3.1 + random() * 2.3 : 1.42 + random() * 1.53
+      alpha = (0.41 + random() * 0.49) * (1.04 - 0.32 * height * height)
     } else if (kind === 'snow') {
-      const near = chance < 0.085
-      const z = near ? 2.6 + random() * 3.4 : -9 + random() * 11
-      point.set((random() - 0.5) * 18, random() * 10 - 2, z)
-      color = palette[chance > 0.3 ? 4 : 3]
-      size = near ? 5.4 + random() * 5.8 : 0.8 + random() * 2.6
-      alpha = near ? 0.13 + random() * 0.16 : 0.17 + random() * 0.39
+      const near = chance < 0.075
+      const middle = chance < 0.49
+      const z = near
+        ? 4.4 + random() * 3.2
+        : middle
+          ? -1.5 + random() * 4.0
+          : -10 + random() * 7.8
+      point.set((random() - 0.5) * 25, random() * 13 - 3, z)
+      color = palette[near || middle ? 4 : 3]
+      size = near
+        ? 9 + random() * 11
+        : middle
+          ? 2.3 + random() * 3.4
+          : 1.3 + random() * 2.3
+      alpha = near
+        ? 0.08 + random() * 0.13
+        : middle
+          ? 0.2 + random() * 0.28
+          : 0.13 + random() * 0.31
     } else if (kind === 'dust') {
-      const ring = chance < 0.67
-      const radius = ring
-        ? (chance < 0.36 ? 2.4 : 3.43) +
-          (random() - 0.5) * (0.12 + random() * 0.44)
-        : 0.25 + Math.pow(random(), 0.62) * 5.3
       const angle = random() * tau
+      const radius =
+        0.22 + Math.pow(random(), 0.91) * (6.6 + 0.65 * Math.sin(angle * 3.0))
+      const distanceFade = Math.exp(-radius * 0.2)
       point.set(
         Math.cos(angle) * radius,
-        -0.12 + random() * (ring ? 0.1 : 0.22),
+        -0.26 + random() * (0.41 * distanceFade + 0.06),
         Math.sin(angle) * radius,
       )
-      color = palette[chance < 0.6 ? 1 : 3]
-      size = 0.95 + Math.pow(random(), 2.8) * 2.45
-      alpha = (ring ? 0.37 : 0.22) + random() * 0.32
+      color = palette[chance < 0.6 ? 0 : 2]
+      size = 1.3 + Math.pow(random(), 3.3) * 3.3
+      alpha = (0.31 + random() * 0.39) * distanceFade
     } else {
       offset = i / count
       ribbonPosition(offset, point)
@@ -104,7 +117,7 @@ export function createParticles(
       point.x += (random() - 0.5) * spread * 2
       point.y += (random() - 0.5) * spread * 1.3
       point.z += (random() - 0.5) * spread * 2
-      color = palette[chance > 0.88 ? 4 : 3]
+      color = palette[chance > 0.82 ? 4 : 5]
       size = 1.05 + Math.pow(random(), 2.5) * 2.1
       alpha = 0.25 + random() * 0.36
     }

@@ -25,23 +25,30 @@ void main() {
   float t = uTime * uMotion;
   float twinkle = pow(0.5 + 0.5 * sin(t * (1.15 + offset * 2.2) + phase), 5.0);
   if (uMode < 0.5) {
-    float delay = 0.06 + position.y * 0.041 + offset * 0.27;
+    float lead = 1.0 - smoothstep(0.055, 0.09, offset);
+    float delay = mix(0.054 + position.y * 0.039 + offset * 0.27, 0.027, lead);
     float gather = smoothstep(delay, min(delay + 0.49, 0.98), uFormation);
+    float drift = smoothstep(0.017, 0.33, uFormation);
+    float ignition = smoothstep(0.018, 0.077, uFormation) * lead * (1.0 - gather);
     vec3 incoming = aStart;
-    incoming.xz = spin(incoming.xz, gather * 2.75);
+    incoming.xz = spin(incoming.xz, drift * 1.05 + gather * 2.2);
+    incoming.xz *= 1.0 - 0.24 * drift;
     p = mix(incoming, position, gather);
-    p.y += sin(gather * 3.14159) * (0.26 + offset * 0.74);
-    alpha *= 0.23 + gather * 0.68 + twinkle * 0.28;
-    alpha *= 0.13 + 0.87 * smoothstep(offset * 0.28, offset * 0.28 + 0.22, uFormation);
-    size *= 0.78 + 0.22 * gather + 0.16 * twinkle;
+    p.y += sin(gather * 3.14159) * (0.32 + offset * 0.71);
+    float scatter = smoothstep(offset * 0.17 + 0.035, offset * 0.2 + 0.2, uFormation);
+    alpha *= 0.025 + scatter * 0.19 + gather * 0.69 + twinkle * gather * 0.23 + ignition * 0.48;
+    size *= 0.78 + 0.22 * gather + 0.14 * twinkle + ignition * 0.72;
   } else if (uMode < 1.5) {
-    p.y = mod(position.y + 2.0 - t * (0.15 + offset * 0.23), 10.0) - 2.0;
-    p.x += sin(t * 0.27 + phase) * 0.31 + t * 0.025;
-    p.x = mod(p.x + 9.0, 18.0) - 9.0;
+    float near = smoothstep(1.9, 7.6, position.z);
+    p.y = mod(position.y + 3.0 - t * (0.15 + offset * 0.27 + near * 0.19), 13.0) - 3.0;
+    p.x += sin(t * (0.18 + near * 0.19) + phase) * (0.26 + near * 0.33) + t * 0.025;
+    p.x = mod(p.x + 12.5, 25.0) - 12.5;
     p.z += cos(t * 0.18 + phase) * 0.15;
-    alpha *= smoothstep(-2.0, -0.5, p.y) * (1.0 - smoothstep(6.5, 8.0, p.y));
+    alpha *= smoothstep(-3.0, -1.6, p.y) * (1.0 - smoothstep(8.0, 10.0, p.y));
+    alpha *= 1.0 - smoothstep(11.0, 12.5, abs(p.x));
   } else if (uMode < 2.5) {
     p.xz = spin(p.xz, t * (0.047 + offset * 0.04));
+    p.xz *= 1.0 + 0.035 * sin(phase + t * 0.36);
     p.y += 0.028 * sin(t * 1.2 + phase);
     alpha *= (0.44 + 0.56 * smoothstep(0.02, 0.46, uFormation)) * (0.72 + twinkle * 0.45);
   } else {
@@ -50,6 +57,9 @@ void main() {
     size *= 0.86 + 0.42 * flow;
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  if (uMode > 1.5 && uMode < 2.5) {
+    alpha *= mix(1.0, 0.42, smoothstep(9.0, 23.0, -mv.z));
+  }
   gl_Position = projectionMatrix * mv;
   gl_PointSize = clamp(size * uPixelRatio * 9.5 / max(1.0, -mv.z), 0.65, 40.0);
   vColor = aColor * (0.9 + 0.23 * twinkle);

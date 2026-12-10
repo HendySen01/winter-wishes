@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { I18nT, useI18n } from 'vue-i18n'
 import { Hand, Mouse, Sparkle } from '@lucide/vue'
+import LocaleSwitch from './components/LocaleSwitch.vue'
 import SceneControls from './components/SceneControls.vue'
+import { useLocalizedDocument } from './i18n'
 import { createWinterScene } from './scene/winterScene'
 import type { WinterScene } from './scene/winterScene'
 
@@ -12,7 +15,12 @@ const fullscreen = ref(false)
 const expanded = ref(false)
 const fullscreenSupported = ref(false)
 const available = ref(false)
-const message = ref('')
+const message = ref<
+  'scene.loading' | 'scene.reconnecting' | 'scene.unavailable' | null
+>('scene.loading')
+const forming = ref(false)
+const { t } = useI18n({ useScope: 'global' })
+useLocalizedDocument()
 const listeners = new AbortController()
 let scene: WinterScene | undefined
 
@@ -78,16 +86,17 @@ onMounted(() => {
       autoRotate: rotating.value,
       onContextChange(lost) {
         available.value = !lost
-        message.value = lost
-          ? 'The 3D scene paused. Reconnecting to your graphics device…'
-          : ''
+        message.value = lost ? 'scene.reconnecting' : null
+      },
+      onFormationChange(value) {
+        forming.value = value
       },
     })
     available.value = true
+    message.value = null
   } catch (error) {
     console.warn('Winter Wishes could not start the 3D scene.', error)
-    message.value =
-      'The 3D scene requires WebGL 2. Try enabling hardware acceleration or opening this page in a browser with WebGL 2 support.'
+    message.value = 'scene.unavailable'
   }
 })
 
@@ -100,21 +109,23 @@ onUnmounted(() => {
 <template>
   <main ref="shell" class="experience" :class="{ expanded }">
     <header class="masthead">
-      <div class="brand">
+      <div class="brand" lang="en">
         <span class="brand-mark"
           ><Sparkle :size="17" :stroke-width="1.3" aria-hidden="true"
         /></span>
         <span>Winter Wishes</span>
       </div>
+      <LocaleSwitch />
     </header>
 
     <section class="scene-frame" aria-labelledby="scene-title">
       <div class="scene-heading">
-        <div class="heading-ornament" aria-hidden="true">
-          <Sparkle :size="13" :stroke-width="1.2" />
-        </div>
-        <h1 id="scene-title">Christmas <em>Wishes</em></h1>
-        <p>A little magic, just for you.</p>
+        <I18nT id="scene-title" keypath="scene.title" tag="h1" scope="global">
+          <template #accent
+            ><em>{{ t('scene.accent') }}</em></template
+          >
+        </I18nT>
+        <p>{{ t('scene.subtitle') }}</p>
       </div>
 
       <div
@@ -122,14 +133,16 @@ onUnmounted(() => {
         class="scene-surface"
         :tabindex="available ? 0 : undefined"
         role="region"
-        aria-label="Interactive 3D Christmas tree"
+        :aria-label="t('scene.interactive')"
         aria-describedby="scene-help"
       ></div>
-      <p v-if="message" class="scene-message" role="status">{{ message }}</p>
-      <span class="frame-corner top-left" aria-hidden="true"></span>
-      <span class="frame-corner top-right" aria-hidden="true"></span>
-      <span class="frame-corner bottom-left" aria-hidden="true"></span>
-      <span class="frame-corner bottom-right" aria-hidden="true"></span>
+      <p
+        class="scene-message"
+        :class="{ 'visually-hidden': !message }"
+        role="status"
+      >
+        {{ t(message ?? (forming ? 'scene.forming' : 'scene.ready')) }}
+      </p>
     </section>
 
     <footer class="scene-footer">
@@ -137,6 +150,7 @@ onUnmounted(() => {
         :rotating="rotating"
         :fullscreen="fullscreen || expanded"
         :fullscreen-supported="fullscreenSupported"
+        :expanded="expanded"
         :available="available"
         @replay="scene?.replay()"
         @rotation="toggleRotation"
@@ -145,16 +159,14 @@ onUnmounted(() => {
       />
       <p id="scene-help" class="scene-help">
         <span class="desktop-help"
-          ><Mouse :size="13" aria-hidden="true" /> Drag to rotate
-          <b>·</b> Scroll to zoom</span
+          ><Mouse :size="13" aria-hidden="true" /> {{ t('help.drag') }}
+          <b aria-hidden="true">·</b> {{ t('help.scroll') }}</span
         >
         <span class="touch-help"
-          ><Hand :size="13" aria-hidden="true" /> Swipe to rotate <b>·</b> Pinch
-          to zoom</span
+          ><Hand :size="13" aria-hidden="true" /> {{ t('help.swipe') }}
+          <b aria-hidden="true">·</b> {{ t('help.pinch') }}</span
         >
-        <span class="visually-hidden"
-          >Keyboard: arrow keys to rotate, plus and minus to zoom.</span
-        >
+        <span class="visually-hidden">{{ t('help.keyboard') }}</span>
       </p>
     </footer>
   </main>

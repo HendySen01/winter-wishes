@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   Expand,
   Minimize,
@@ -9,10 +11,11 @@ import {
   Sparkles,
 } from '@lucide/vue'
 
-defineProps<{
+const props = defineProps<{
   rotating: boolean
   fullscreen: boolean
   fullscreenSupported: boolean
+  expanded: boolean
   available: boolean
 }>()
 defineEmits<{
@@ -21,57 +24,69 @@ defineEmits<{
   reset: []
   fullscreen: []
 }>()
+
+const { t } = useI18n({ useScope: 'global' })
+const fullscreenLabel = computed(() => {
+  if (props.expanded) return t('controls.exitExpanded')
+  if (props.fullscreen) return t('controls.exitFullscreen')
+  return t(
+    props.fullscreenSupported ? 'controls.fullscreen' : 'controls.expandLabel',
+  )
+})
 </script>
 
 <template>
-  <div class="controls" role="group" aria-label="Scene controls">
+  <div class="controls" role="group" :aria-label="t('controls.label')">
     <button
       class="replay-button"
       type="button"
       :disabled="!available"
-      title="Replay formation"
+      :title="t('controls.replayLabel')"
+      :aria-label="t('controls.replayLabel')"
       @click="$emit('replay')"
     >
       <RotateCcw :size="16" aria-hidden="true" />
-      <span>Replay</span>
+      <span>{{ t('controls.replay') }}</span>
     </button>
     <div class="control-divider" aria-hidden="true"></div>
     <button
       type="button"
       :disabled="!available"
-      :title="rotating ? 'Pause rotation' : 'Resume rotation'"
+      :title="t(rotating ? 'controls.pauseLabel' : 'controls.resumeLabel')"
+      :aria-label="t(rotating ? 'controls.pauseLabel' : 'controls.resumeLabel')"
       @click="$emit('rotation')"
     >
       <Pause v-if="rotating" :size="16" aria-hidden="true" />
       <Play v-else :size="16" aria-hidden="true" />
-      <span>{{ rotating ? 'Pause' : 'Resume' }}</span>
+      <span>{{ t(rotating ? 'controls.pause' : 'controls.resume') }}</span>
     </button>
     <button
       type="button"
       :disabled="!available"
-      title="Reset view"
+      :title="t('controls.reset')"
       @click="$emit('reset')"
     >
       <Scan :size="16" aria-hidden="true" />
-      <span>Reset view</span>
+      <span>{{ t('controls.reset') }}</span>
     </button>
     <button
       type="button"
       :disabled="!available"
-      :title="
-        fullscreen
-          ? 'Exit fullscreen'
-          : fullscreenSupported
-            ? 'Fullscreen'
-            : 'Expand scene'
-      "
+      :title="fullscreenLabel"
+      :aria-label="fullscreenLabel"
       @click="$emit('fullscreen')"
     >
       <Minimize v-if="fullscreen" :size="16" aria-hidden="true" />
       <Expand v-else-if="fullscreenSupported" :size="16" aria-hidden="true" />
       <Sparkles v-else :size="16" aria-hidden="true" />
       <span>{{
-        fullscreen ? 'Exit' : fullscreenSupported ? 'Fullscreen' : 'Expand'
+        t(
+          fullscreen
+            ? 'controls.exitShort'
+            : fullscreenSupported
+              ? 'controls.fullscreen'
+              : 'controls.expand',
+        )
       }}</span>
     </button>
   </div>

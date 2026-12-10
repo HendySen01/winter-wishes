@@ -2,17 +2,20 @@ import { Vector3 } from 'three'
 import { treeHeight } from './config'
 
 const tau = Math.PI * 2
-const branches = [
-  { tip: 0.34, root: 1.65, radius: 2.16, boughs: 12 },
-  { tip: 0.96, root: 2.24, radius: 1.78, boughs: 11 },
-  { tip: 1.62, root: 2.83, radius: 1.43, boughs: 10 },
-  { tip: 2.19, root: 3.31, radius: 1.17, boughs: 9 },
-  { tip: 2.75, root: 3.68, radius: 0.93, boughs: 8 },
-  { tip: 3.23, root: 4.02, radius: 0.72, boughs: 7 },
-  { tip: 3.64, root: 4.33, radius: 0.5, boughs: 6 },
-  { tip: 4.02, root: treeHeight, radius: 0.31, boughs: 5 },
-]
-const population = [0.23, 0.2, 0.167, 0.135, 0.106, 0.079, 0.052, 0.031]
+const lowerBough = 0.34
+const tiers = [
+  [0.42, 14],
+  [0.69, 13],
+  [1.02, 13],
+  [1.37, 12],
+  [1.73, 10],
+  [2.16, 9],
+  [2.58, 8],
+  [2.98, 7],
+  [3.36, 6],
+  [3.76, 5],
+  [4.12, 4],
+] as const
 
 export function seededRandom(seed: number) {
   return () => {
@@ -21,37 +24,60 @@ export function seededRandom(seed: number) {
   }
 }
 
+export function canopyRadius(y: number) {
+  const height = Math.max(
+    0,
+    Math.min(1, (y - lowerBough) / (treeHeight - lowerBough)),
+  )
+  return 0.025 + 2.02 * Math.pow(1 - height, 1.11)
+}
+
+const branches = (() => {
+  const random = seededRandom(701)
+  return tiers.flatMap(([height, count], tier) =>
+    Array.from({ length: count }, (_, index) => {
+      const tip = height + (random() - 0.41) * 0.27
+      return {
+        tip,
+        angle:
+          ((index + (random() - 0.5) * 0.72) / count) * tau + tier * 2.39996,
+        reach: canopyRadius(tip) * (0.71 + random() * 0.33),
+        rise: 0.18 + random() * 0.24 + canopyRadius(tip) * 0.24,
+        curve: (random() - 0.5) * 0.62,
+        fan: 0.15 + random() * 0.16,
+      }
+    }),
+  )
+})()
+
 export function sampleNeedle(random: () => number, target: Vector3) {
-  let weight = random()
-  let level = 0
-  while (level < branches.length - 1 && weight > population[level]) {
-    weight -= population[level]
-    level++
+  if (random() < 0.33) {
+    // A tapered volume fills the spaces where the foliage fans overlap.
+    const y = lowerBough + (treeHeight - lowerBough) * Math.pow(random(), 1.67)
+    const angle = random() * tau
+    const radius = canopyRadius(y) * Math.sqrt(random()) * 0.93
+    return target.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
   }
-  const branch = branches[level]
-  const bough = Math.floor(random() * branch.boughs)
-  const center = (bough / branch.boughs) * tau + level * 0.43
-  const t = 0.04 + 0.96 * Math.pow(random(), 0.63)
-  const fan = (random() + random() - 1) * (0.48 - 0.24 * t)
-  const angle = center + fan + 0.16 * t * Math.sin(bough * 5.27 + level)
-  const radius =
-    t *
-    branch.radius *
-    (0.89 + 0.11 * Math.sin(bough * 7.23 + level) + 0.13 * random())
+
+  const branch = branches[Math.floor(random() * branches.length)]
+  const t = 0.13 + 0.87 * Math.pow(random(), 0.51)
+  const fan = random() + random() - 1
+  const thickness = (0.115 + branch.reach * 0.046) * Math.sin(Math.PI * t)
+  const angle =
+    branch.angle + branch.curve * t * t + fan * branch.fan * (1.04 - t)
+  const radius = t * branch.reach
   const y =
-    branch.root -
-    (branch.root - branch.tip) * Math.pow(t, 0.53) +
-    0.12 * t * t +
-    (random() + random() - 1) * (0.3 - t * 0.16)
+    branch.tip +
+    branch.rise * (1 - t) +
+    (0.09 + branch.reach * 0.046) * Math.sin(Math.PI * t) +
+    (random() + random() - 1) * (thickness + 0.043)
   return target.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
 }
 
 export function ribbonPosition(t: number, target: Vector3) {
-  const angle = t * tau * 5.15 + 0.48
-  const radius = 2.17 * Math.pow(1 - t, 0.93) + 0.07 + Math.sin(t * 31) * 0.036
-  return target.set(
-    Math.cos(angle) * radius,
-    0.49 + 4.12 * t + 0.034 * Math.sin(angle * 2),
-    Math.sin(angle) * radius,
-  )
+  const angle = t * tau * 4.65 + 0.32 + 0.16 * Math.sin(t * 12.4)
+  const y = 0.5 + 4.08 * t + 0.065 * (1 - t) * Math.sin(angle + 0.85)
+  const radius =
+    canopyRadius(y) * (0.94 + 0.047 * Math.sin(angle * 2 + t * 6)) + 0.058
+  return target.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
 }

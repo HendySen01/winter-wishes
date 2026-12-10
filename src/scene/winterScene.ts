@@ -18,6 +18,7 @@ interface SceneOptions {
   reducedMotion: boolean
   autoRotate: boolean
   onContextChange: (lost: boolean) => void
+  onFormationChange: (forming: boolean) => void
   photos?: readonly PhotoAnchorConfig[]
 }
 
@@ -76,7 +77,7 @@ export function createWinterScene(
   let reduced = options.reducedMotion
   let elapsed = reduced ? formationDuration : 0
   let auto = options.autoRotate
-  let animatingFormation = false
+  let animatingFormation = !reduced
   let lost = false
   let disposed = false
   const orbit = createOrbit(surface, requestFrame)
@@ -92,6 +93,12 @@ export function createWinterScene(
     lastFrame = 0
   }
 
+  function setForming(forming: boolean) {
+    if (forming === animatingFormation) return
+    animatingFormation = forming
+    options.onFormationChange(forming)
+  }
+
   function render(now: number) {
     frame = 0
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0
@@ -99,7 +106,7 @@ export function createWinterScene(
     lifetime += dt
     elapsed = Math.min(formationDuration, elapsed + dt)
     const phases = formationAt(elapsed)
-    if (phases.complete) animatingFormation = false
+    if (phases.complete) setForming(false)
 
     tree.rotation.y = orbit.update(
       camera,
@@ -119,7 +126,7 @@ export function createWinterScene(
     ornaments.reveal.value = phases.ornaments
     ornaments.mesh.visible = phases.ornaments > 0
     star.root.visible = phases.star > 0
-    star.intensity.value = phases.star * (0.86 + 0.095 * Math.sin(time * 1.9))
+    star.intensity.value = phases.star * (0.82 + 0.065 * Math.sin(time * 1.7))
     star.root.scale.setScalar(0.7 + phases.star * 0.3)
     star.root.rotation.y = -tree.rotation.y
     star.glow.quaternion.copy(camera.quaternion)
@@ -136,7 +143,7 @@ export function createWinterScene(
     const dpr = Math.min(
       devicePixelRatio,
       quality.pixelRatio,
-      Math.sqrt(4_000_000 / (width * height)),
+      Math.sqrt(quality.pixelBudget / (width * height)),
     )
     renderer.setPixelRatio(dpr)
     renderer.setSize(width, height, false)
@@ -194,11 +201,12 @@ export function createWinterScene(
   )
 
   resize()
+  options.onFormationChange(animatingFormation)
 
   return {
     replay() {
       elapsed = 0
-      animatingFormation = true
+      setForming(true)
       requestFrame()
     },
     setAutoRotate(value: boolean) {
@@ -207,7 +215,10 @@ export function createWinterScene(
     },
     setReducedMotion(value: boolean) {
       reduced = value
-      if (value && !animatingFormation) elapsed = formationDuration
+      if (value) {
+        elapsed = formationDuration
+        setForming(false)
+      }
       requestFrame()
     },
     resetView: orbit.reset,

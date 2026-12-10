@@ -1,6 +1,11 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { ribbonPosition, sampleNeedle, seededRandom } from './treeGeometry'
+import {
+  canopyRadius,
+  ribbonPosition,
+  sampleNeedle,
+  seededRandom,
+} from './treeGeometry'
 import { createPhotoAnchors } from './photos'
 
 describe('tree coordinates', () => {
@@ -43,6 +48,41 @@ describe('tree coordinates', () => {
       const next = ribbonPosition(i / 240, new Vector3())
       expect(next.distanceTo(previous)).toBeLessThan(0.32)
       previous = next
+    }
+  })
+
+  it('distributes needles through the volume and around the full canopy', () => {
+    const random = seededRandom(3415)
+    const point = new Vector3()
+    const exteriorBins = Array<number>(12).fill(0)
+    let inside = 0
+    let lower = 0
+    let upper = 0
+    for (let i = 0; i < 6000; i++) {
+      sampleNeedle(random, point)
+      const ratio = Math.hypot(point.x, point.z) / canopyRadius(point.y)
+      if (ratio < 0.42) inside++
+      if (point.y < 1.45) lower++
+      if (point.y > 3.35) upper++
+      if (ratio > 0.71 && point.y < 2.5) {
+        const sector = Math.floor(
+          ((Math.atan2(point.z, point.x) + Math.PI) / (2 * Math.PI)) * 12,
+        )
+        exteriorBins[Math.min(11, sector)]++
+      }
+    }
+    expect(inside).toBeGreaterThan(600)
+    expect(lower).toBeGreaterThan(upper * 2.1)
+    expect(exteriorBins.every((count) => count > 40)).toBe(true)
+  })
+
+  it('keeps the whole spiral close to the same envelope as the foliage', () => {
+    const point = new Vector3()
+    for (let i = 0; i <= 100; i++) {
+      ribbonPosition(i / 100, point)
+      const distance = Math.hypot(point.x, point.z) - canopyRadius(point.y)
+      expect(distance).toBeGreaterThan(-0.17)
+      expect(distance).toBeLessThan(0.065)
     }
   })
 

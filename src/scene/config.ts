@@ -9,6 +9,7 @@ export const qualityProfiles = {
     dust: 2900,
     ribbon: 1650,
     pixelRatio: 1.65,
+    pixelBudget: 2_650_000,
   },
   mobile: {
     needles: 13500,
@@ -16,6 +17,7 @@ export const qualityProfiles = {
     dust: 1450,
     ribbon: 900,
     pixelRatio: 1.35,
+    pixelBudget: 660_000,
   },
 } as const
 

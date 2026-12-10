@@ -6,8 +6,9 @@ varying vec3 vNormal;
 
 void main() {
   float reveal = smoothstep(vUv.x, vUv.x + 0.026, uReveal);
-  float flow = pow(0.5 + 0.5 * sin(vUv.x * 73.0 - uTime * 1.8), 8.0);
-  float edge = clamp(abs(normalize(vNormal).z), 0.0, 1.0);
-  gl_FragColor = vec4(vec3(1.0, 0.65 + flow * 0.17, 0.36 + flow * 0.30),
-      reveal * uOpacity * (0.33 + 0.67 * edge) * (0.76 + flow * 0.28));
+  float stream = pow(0.5 + 0.5 * sin(vUv.x * 73.0 - uTime * 1.65), 8.0);
+  float segment = 0.5 + 0.5 * sin(vUv.x * 53.0 + sin(vUv.x * 26.0) * 1.2);
+  float facing = abs(normalize(vNormal).z);
+  vec3 light = mix(vec3(0.98, 0.52, 0.46), vec3(1.0, 0.80, 0.67), segment * 0.65 + stream * 0.34);
+  gl_FragColor = vec4(light, reveal * uOpacity * (0.2 + 0.8 * facing) * (0.64 + segment * 0.24 + stream * 0.38));
 }

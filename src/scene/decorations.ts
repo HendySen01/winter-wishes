@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  BufferAttribute,
   Color,
   Curve,
   DoubleSide,
@@ -8,6 +9,7 @@ import {
   InstancedMesh,
   Mesh,
   Object3D,
+  Path,
   PlaneGeometry,
   ShaderMaterial,
   Shape,
@@ -16,12 +18,13 @@ import {
   Vector3,
 } from 'three'
 import { treeHeight } from './config'
-import { ribbonPosition, seededRandom } from './treeGeometry'
+import { canopyRadius, ribbonPosition, seededRandom } from './treeGeometry'
 import ornamentVertex from './shaders/ornament.vert?raw'
 import ornamentFragment from './shaders/ornament.frag?raw'
 import glowVertex from './shaders/glow.vert?raw'
 import glowFragment from './shaders/glow.frag?raw'
 import ribbonFragment from './shaders/ribbon.frag?raw'
+import ribbonVertex from './shaders/ribbon.vert?raw'
 import starFragment from './shaders/star.frag?raw'
 
 class Spiral extends Curve<Vector3> {
@@ -49,21 +52,30 @@ export function createRibbon() {
   const reveal = { value: 0 }
   const time = { value: 0 }
   for (const [radius, opacity] of [
-    [0.052, 0.095],
-    [0.019, 0.25],
-    [0.0075, 0.65],
+    [0.038, 0.15],
+    [0.0095, 0.69],
   ]) {
+    const segments = 400
+    const sides = 6
+    const geometry = new TubeGeometry(path, segments, radius, sides, false)
+    const centers = new Float32Array(geometry.attributes.position.count * 3)
+    const center = new Vector3()
+    for (let i = 0; i <= segments; i++) {
+      path.getPoint(i / segments, center)
+      for (let j = 0; j <= sides; j++) {
+        center.toArray(centers, (i * (sides + 1) + j) * 3)
+      }
+    }
+    geometry.setAttribute('aTubeCenter', new BufferAttribute(centers, 3))
     const material = new ShaderMaterial({
-      vertexShader: glowVertex,
+      vertexShader: ribbonVertex,
       fragmentShader: ribbonFragment,
       uniforms: { uReveal: reveal, uTime: time, uOpacity: { value: opacity } },
       transparent: true,
       blending: AdditiveBlending,
       depthWrite: false,
     })
-    ribbon.add(
-      new Mesh(new TubeGeometry(path, 400, radius, 5, false), material),
-    )
+    ribbon.add(new Mesh(geometry, material))
   }
   return { ribbon, reveal, time }
 }
@@ -79,11 +91,11 @@ export function createOrnaments() {
   const count = 25
   const mesh = new InstancedMesh(new SphereGeometry(1, 14, 10), material, count)
   const dummy = new Object3D()
-  const colors = ['#ab242b', '#f8a898', '#ffcf79', '#c74747', '#ffd99f']
+  const colors = ['#9c454e', '#deb0ad', '#e8c593', '#b56167', '#efd6b5']
   for (let i = 0; i < count; i++) {
     const t = (i + random() * 0.8) / count
     const y = 0.56 + t * 3.52
-    const radius = ((treeHeight - y) / treeHeight) * (1.94 + 0.32 * random())
+    const radius = canopyRadius(y) * (0.79 + 0.21 * random())
     const angle = i * 2.39996 + random() * 0.33
     dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
     dummy.scale.setScalar((0.053 + random() * 0.055) * (1 - t * 0.38))
@@ -99,25 +111,33 @@ export function createOrnaments() {
 
 export function createStar() {
   const root = new Group()
-  root.position.y = treeHeight + 0.18
+  root.position.y = treeHeight + 0.19
   const shape = new Shape()
+  const opening = new Path()
   for (let i = 0; i < 10; i++) {
     const angle = Math.PI / 2 + (i * Math.PI) / 5
-    const r = i % 2 ? 0.123 : 0.275
+    const r = i % 2 ? 0.114 : 0.262
     const x = Math.cos(angle) * r
     const y = Math.sin(angle) * r
-    if (i === 0) shape.moveTo(x, y)
-    else shape.lineTo(x, y)
+    if (i === 0) {
+      shape.moveTo(x, y)
+      opening.moveTo(x * 0.79, y * 0.79)
+    } else {
+      shape.lineTo(x, y)
+      opening.lineTo(x * 0.79, y * 0.79)
+    }
   }
   shape.closePath()
+  opening.closePath()
+  shape.holes.push(opening)
   const intensity = { value: 0 }
   const mesh = new Mesh(
     new ExtrudeGeometry(shape, {
-      depth: 0.059,
+      depth: 0.023,
       bevelEnabled: true,
       bevelSegments: 2,
-      bevelSize: 0.024,
-      bevelThickness: 0.033,
+      bevelSize: 0.004,
+      bevelThickness: 0.007,
     }),
     new ShaderMaterial({
       vertexShader: glowVertex,
