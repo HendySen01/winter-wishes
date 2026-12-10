@@ -14,6 +14,7 @@ import type { ImportIssue } from '../memories/resources'
 import CardEditor from './CardEditor.vue'
 import PhotoTools from './PhotoTools.vue'
 import SceneEditor from './SceneEditor.vue'
+import type { Composition, TemplateId } from '../art/templates'
 import MusicEditor from './MusicEditor.vue'
 import type { MusicSettings } from '../music/model'
 import type { Playback } from '../music/player'
@@ -42,6 +43,8 @@ const emit = defineEmits<{
   resetMusic: []
   scene: [patch: Partial<SceneSettings>]
   theme: [id: ThemeId]
+  template: [id: TemplateId]
+  composition: [value: Composition]
   resetScene: []
   resetCard: []
   resetAll: []
@@ -163,8 +166,11 @@ function escape(event: KeyboardEvent) {
       >
         <SceneEditor
           :scene="draft.scene"
+          :art="draft.art"
           @change="emit('scene', $event)"
           @theme="emit('theme', $event)"
+          @template="emit('template', $event)"
+          @composition="emit('composition', $event)"
           @reset="emit('resetScene')"
         />
       </section>

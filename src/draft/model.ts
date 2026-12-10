@@ -2,6 +2,13 @@ import { defaultMusic, normalizeMusic } from '../music/model'
 import type { MusicSettings } from '../music/model'
 import { photoLimit, samplePhotos } from '../memories/model'
 import type { Photo } from '../memories/model'
+import {
+  availableTemplate,
+  normalizeArt,
+  resolveTemplate,
+  stardust,
+} from '../art/templates'
+import type { ArtSettings, TemplateId } from '../art/templates'
 
 export const draftVersion = 1
 
@@ -106,32 +113,25 @@ export interface WishDraft {
   version: typeof draftVersion
   card: CardSettings
   scene: SceneSettings
+  art: ArtSettings
   music: MusicSettings
   opening: { motion: boolean }
   memories: { scale: number; items: readonly MemoryDraft[] }
 }
 
-export function defaultScene(theme: ThemeId = 'rose'): SceneSettings {
+export function defaultScene(
+  theme?: ThemeId,
+  art?: ArtSettings,
+): SceneSettings {
+  const defaults = (art ? resolveTemplate(art) : stardust).defaults
+  theme ??= defaults.theme
   const { treePrimary, treeSecondary, ribbonColor } = themes[theme]
   return {
+    ...defaults,
     theme,
     treePrimary,
     treeSecondary,
     ribbonColor,
-    treeScale: 1,
-    treeBrightness: 1,
-    treeDensity: 1,
-    ribbonVisible: true,
-    ribbonBrightness: 1,
-    ribbonWidth: 1,
-    snowVisible: true,
-    snowDensity: 1,
-    snowSize: 1,
-    snowSpeed: 1,
-    snowOpacity: 1,
-    dustVisible: true,
-    dustBrightness: 1,
-    rotationSpeed: 0.22,
   }
 }
 
@@ -163,6 +163,7 @@ export function defaultDraft(): WishDraft {
     version: draftVersion,
     card: { ...defaultCard },
     scene: defaultScene(),
+    art: normalizeArt({}),
     music: defaultMusic(),
     opening: { motion: true },
     memories: {
@@ -191,14 +192,21 @@ export function constrainRange(key: RangeKey, value: unknown) {
     : fallback
 }
 
-export function normalizeScene(input: unknown): SceneSettings {
+export function normalizeScene(
+  input: unknown,
+  art?: ArtSettings,
+): SceneSettings {
   const raw = object(input)
   const theme =
     typeof raw.theme === 'string' && Object.hasOwn(themes, raw.theme)
       ? (raw.theme as ThemeId)
-      : 'rose'
-  const result = defaultScene(theme)
-  for (const key of sceneNumbers) result[key] = constrainRange(key, raw[key])
+      : undefined
+  const result = defaultScene(theme, art)
+  for (const key of sceneNumbers) {
+    const value = raw[key]
+    if (typeof value === 'number' && Number.isFinite(value))
+      result[key] = constrainRange(key, value)
+  }
   for (const key of flags) {
     const value = raw[key]
     if (typeof value === 'boolean') result[key] = value
@@ -209,6 +217,25 @@ export function normalizeScene(input: unknown): SceneSettings {
       result[key] = value.toLowerCase()
   }
   return result
+}
+
+export function selectTemplate(
+  draft: WishDraft,
+  id: TemplateId,
+  policy: 'preserve' | 'defaults' = 'preserve',
+): WishDraft {
+  const template = availableTemplate(id)
+  if (!template) return draft
+  const art = normalizeArt({
+    id,
+    version: template.version,
+    composition: draft.art.composition,
+  })
+  const scene =
+    policy === 'defaults'
+      ? defaultScene(undefined, art)
+      : normalizeScene(draft.scene, art)
+  return { ...draft, art, scene }
 }
 
 function plain(value: unknown, limit: number) {
@@ -247,7 +274,8 @@ export function normalizeDraft(input: unknown): WishDraft {
   const source = object(input)
   const result = defaultDraft()
   if (source.version !== draftVersion) return result
-  result.scene = normalizeScene(source.scene)
+  result.art = normalizeArt(object(source.art))
+  result.scene = normalizeScene(source.scene, result.art)
   result.music = normalizeMusic(source.music)
   const opening = object(source.opening)
   if (typeof opening.motion === 'boolean')

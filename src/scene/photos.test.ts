@@ -50,7 +50,7 @@ describe('tree photo mounts', () => {
       })
     try {
       const photo = samples(1)[0]
-      const mounts = createPhotoAnchors([], () => {})
+      const mounts = createPhotoAnchors(layoutPhotos, () => {})
       mounts.update([photo])
       mounts.update([photo])
       expect(load).toHaveBeenCalledOnce()

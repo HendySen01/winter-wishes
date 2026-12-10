@@ -8,6 +8,8 @@ export interface Ring {
 export interface SafeBand {
   top: number
   bottom: number
+  left?: number
+  right?: number
 }
 
 export function ringsFor(
@@ -45,8 +47,17 @@ export function calculateFraming(
   const minimum = Math.min(8, height)
   const top = Math.max(0, Math.min(band.top, height - minimum))
   const bottom = Math.min(height, Math.max(top + minimum, band.bottom))
+  const horizontalMinimum = Math.min(8, width)
+  const left = Math.max(0, Math.min(band.left ?? 0, width - horizontalMinimum))
+  const right = Math.min(
+    width,
+    Math.max(left + horizontalMinimum, band.right ?? width),
+  )
+  const availableWidth = right - left
   const focalTangent = Math.tan((fov * Math.PI) / 360)
-  const xLimit = (focalTangent * (width - Math.min(38, width * 0.1))) / height
+  const xLimit =
+    (focalTangent * (availableWidth - Math.min(38, availableWidth * 0.1))) /
+    height
   const yLimit = (focalTangent * (bottom - top)) / height
   const sin = Math.sin(pitch)
   const cos = Math.cos(pitch)
@@ -71,6 +82,7 @@ export function calculateFraming(
   return {
     distance,
     focus,
+    offsetX: (width - left - right) / 2,
     offset: (height - top - bottom) / 2,
     height: bottom - top,
   }
@@ -80,8 +92,10 @@ export function observeSafeBand(
   surface: HTMLElement,
   heading: HTMLElement,
   footer: HTMLElement,
-  update: (band: SafeBand) => void,
+  update: (band: SafeBand, width: number, height: number) => void,
+  split: () => boolean = () => false,
 ) {
+  const masthead = surface.closest('.scene-pane')?.querySelector('.masthead')
   function read() {
     const canvas = surface.getBoundingClientRect()
     const title = heading.getBoundingClientRect()
@@ -93,15 +107,29 @@ export function observeSafeBand(
       .map((node) => node.getBoundingClientRect())
       .filter((rect) => rect.width > 0 && rect.height > 0)
     const gap = Math.min(16, Math.max(7, canvas.height * 0.016))
-    const top = title.bottom - canvas.top + gap
+    const wide = split()
+    const top =
+      (wide
+        ? (masthead?.getBoundingClientRect().bottom ?? canvas.top)
+        : title.bottom) -
+      canvas.top +
+      gap
     const bottom =
       Math.min(canvas.bottom, ...tools.map((rect) => rect.top)) -
       canvas.top -
       gap
-    if (canvas.width && canvas.height) update({ top, bottom })
+    if (canvas.width && canvas.height) {
+      const band: SafeBand = { top, bottom }
+      if (wide) {
+        band.left = title.right - canvas.left + gap * 2
+        band.right = footer.getBoundingClientRect().right - canvas.left
+      }
+      update(band, canvas.width, canvas.height)
+    }
   }
   const observer = new ResizeObserver(read)
   for (const el of [surface, heading, footer]) observer.observe(el)
+  if (masthead) observer.observe(masthead)
   for (const el of footer.querySelectorAll(
     '.scene-entries, .scene-controls-inline',
   ))

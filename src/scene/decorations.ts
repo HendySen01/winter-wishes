@@ -121,7 +121,7 @@ export function createOrnaments() {
   return { mesh, reveal, appearance }
 }
 
-export function createStar() {
+export function createStar(bevelSegments: number) {
   const root = new Group()
   root.position.y = treeHeight + 0.19
   const shape = new Shape()
@@ -148,7 +148,7 @@ export function createStar() {
     new ExtrudeGeometry(shape, {
       depth: 0.023,
       bevelEnabled: true,
-      bevelSegments: 2,
+      bevelSegments,
       bevelSize: 0.004,
       bevelThickness: 0.007,
     }),
@@ -175,5 +175,22 @@ export function createStar() {
     }),
   )
   root.add(glow)
-  return { root, mesh, glow, intensity, appearance }
+  return {
+    root,
+    appearance,
+    framing: { y: root.position.y + 0.29, radius: 0.3 },
+    update(
+      reveal: number,
+      yaw: number,
+      time: number,
+      camera: { quaternion: Object3D['quaternion'] },
+    ) {
+      root.visible = reveal > 0
+      intensity.value = reveal * (0.82 + 0.065 * Math.sin(time * 1.7))
+      root.scale.setScalar(0.7 + reveal * 0.3)
+      root.rotation.y = -yaw
+      glow.quaternion.copy(camera.quaternion)
+      mesh.rotation.y = 0.16 * Math.sin(time * 0.6)
+    },
+  }
 }

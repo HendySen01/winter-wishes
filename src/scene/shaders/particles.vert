@@ -34,15 +34,19 @@ void main() {
     float delay = mix(0.054 + position.y * 0.039 + offset * 0.27, 0.027, lead);
     float gather = smoothstep(delay, min(delay + 0.49, 0.98), uFormation);
     float drift = smoothstep(0.017, 0.33, uFormation);
-    float ignition = smoothstep(0.018, 0.077, uFormation) * lead * (1.0 - gather);
+    float ignition = smoothstep(0.010, 0.055, uFormation) * lead * (1.0 - gather);
     vec3 incoming = aStart;
     incoming.xz = spin(incoming.xz, drift * 1.05 + gather * 2.2);
     incoming.xz *= 1.0 - 0.24 * drift;
     p = mix(incoming, position, gather);
     p.y += sin(gather * 3.14159) * (0.32 + offset * 0.71);
     float scatter = smoothstep(offset * 0.17 + 0.035, offset * 0.2 + 0.2, uFormation);
-    alpha *= 0.025 + scatter * 0.19 + gather * 0.69 + twinkle * gather * 0.23 + ignition * 0.48;
-    size *= 0.78 + 0.22 * gather + 0.14 * twinkle + ignition * 0.72;
+    float branchLight = smoothstep(0.55, 0.9, length(position.xz) / max(0.44, 2.3 - position.y * 0.42));
+    float brightTip = branchLight * smoothstep(0.82, 0.99, offset);
+    alpha *= 0.022 + scatter * 0.18 + gather * (0.58 + branchLight * 0.12)
+      + twinkle * gather * (0.16 + brightTip * 0.30) + ignition * 0.64;
+    size *= 0.74 + 0.25 * gather + 0.14 * twinkle
+      + brightTip * (0.14 + twinkle * 0.27) + ignition * 0.78;
   } else if (uMode < 1.5) {
     float near = smoothstep(1.9, 7.6, position.z);
     p.y = mod(position.y + 3.0 - t * (0.15 + offset * 0.27 + near * 0.19), 13.0) - 3.0;
@@ -58,8 +62,8 @@ void main() {
     alpha *= (0.44 + 0.56 * smoothstep(0.02, 0.46, uFormation)) * (0.72 + twinkle * 0.45);
   } else {
     float flow = pow(0.5 + 0.5 * cos(offset * 88.0 - t * 2.0), 9.0);
-    alpha *= smoothstep(offset - 0.035, offset + 0.015, uReveal) * (0.66 + flow * 0.72);
-    size *= 0.86 + 0.42 * flow;
+    alpha *= smoothstep(offset - 0.035, offset + 0.015, uReveal) * (0.54 + flow * 0.93);
+    size *= 0.77 + 0.45 * flow;
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   if (uMode > 1.5 && uMode < 2.5) {

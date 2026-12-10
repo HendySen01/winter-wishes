@@ -20,6 +20,13 @@ export default {
     ready: 'The Christmas tree is ready.',
     reconnecting: 'The 3D scene paused. Reconnecting to your graphics device…',
   },
+  art: {
+    template: 'Art template',
+    composition: 'Composition',
+    planned: 'Planned templates · {names}',
+    separator: ', ',
+    layouts: { classic: 'Classic', cinema: 'Cinema', immersive: 'Immersive' },
+  },
   quality: {
     settings: 'Scene settings',
     label: '3D quality',

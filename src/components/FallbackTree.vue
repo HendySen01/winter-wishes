@@ -14,6 +14,11 @@ const position = computed(
     props.band && {
       top: Math.max(0, props.band.top) + 'px',
       height: Math.max(0, props.band.bottom - props.band.top) + 'px',
+      left: props.band.left === undefined ? undefined : props.band.left + 'px',
+      width:
+        props.band.right === undefined
+          ? undefined
+          : Math.max(0, props.band.right - (props.band.left ?? 0)) + 'px',
     },
 )
 </script>

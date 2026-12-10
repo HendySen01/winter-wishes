@@ -14,5 +14,7 @@ void main() {
   float facing = abs(normalize(vNormal).z);
   vec3 light = mix(vec3(0.98, 0.52, 0.46), vec3(1.0, 0.80, 0.67), segment * 0.65 + stream * 0.34);
   light = mix(light, mix(uTint * .75, mix(uTint, vec3(1.0), .42), segment), uTintMix);
-  gl_FragColor = vec4(light, reveal * uBrightness * uOpacity * (0.2 + 0.8 * facing) * (0.64 + segment * 0.24 + stream * 0.38));
+  float core = smoothstep(0.22, 1.0, facing);
+  gl_FragColor = vec4(light, reveal * uBrightness * uOpacity
+    * (0.18 + 0.82 * core) * (0.58 + segment * 0.25 + stream * 0.46));
 }

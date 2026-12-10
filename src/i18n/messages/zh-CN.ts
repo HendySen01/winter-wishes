@@ -21,6 +21,13 @@ export default {
     ready: '圣诞树已生成。',
     reconnecting: '3D 场景已暂停，正在重新连接图形设备…',
   },
+  art: {
+    template: '艺术模板',
+    composition: '构图方式',
+    planned: '尚未开放 · {names}',
+    separator: '、',
+    layouts: { classic: '经典构图', cinema: '电影构图', immersive: '沉浸构图' },
+  },
   quality: {
     settings: '场景设置',
     label: '3D 画质',

@@ -1,28 +1,22 @@
-import {
-  Group,
-  Matrix4,
-  Vector3,
-  Mesh,
-  PerspectiveCamera,
-  Points,
-  Scene,
-  WebGLRenderer,
-} from 'three'
-import { formationDuration, qualityProfiles, sceneAntialias } from './config'
+import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { qualityPolicies, sceneAntialias } from './config'
 import { chooseQuality } from './quality'
 import type { QualityPreference } from './quality'
-import { createOrnaments, createRibbon, createStar } from './decorations'
+import { createStardust } from './stardust'
 import { formationAt } from './formation'
 import { createOrbit } from './orbit'
-import { createParticles } from './particles'
 import { createPhotoAnchors } from './photos'
-import { createAppearance } from './appearance'
-import { calculateFraming, ringsFor } from './framing'
+import { calculateFraming } from './framing'
 import type { SafeBand } from './framing'
 import type { SceneSettings } from '../draft/model'
 import type { Photo } from '../memories/model'
 
+import type { AvailableTemplate } from '../art/templates'
+
+const renderers = { stardust: createStardust }
+
 interface SceneOptions {
+  template: AvailableTemplate
   quality: QualityPreference
   snapshot?: {
     view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
@@ -31,7 +25,9 @@ interface SceneOptions {
   reducedMotion: boolean
   autoRotate: boolean
   settings: SceneSettings
-  onContextChange: (lost: boolean) => void
+  onContextLost: () => void
+  onContextRestored: () => void
+  onFirstFrame: () => void
   onFailure: (error: unknown) => void
   onFormationChange: (forming: boolean) => void
   photos: readonly Photo[]
@@ -77,7 +73,9 @@ export function createWinterScene(
     threads: navigator.hardwareConcurrency,
     memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
   })
-  const quality = qualityProfiles[tier]
+  const quality = qualityPolicies[options.template.quality][tier]
+  const timeline = options.template.timeline.formation
+  const formationDuration = timeline.duration
   let shaderFailed = false
   let checkGpu = true
   renderer.debug.onShaderError = () => {
@@ -87,72 +85,33 @@ export function createWinterScene(
 
   const scene = new Scene()
   const camera = new PerspectiveCamera(38, 1, 0.12, 80)
-  const tree = new Group()
-  const needles = createParticles('tree', quality)
-  const snow = createParticles('snow', quality)
-  const dust = createParticles('dust', quality)
-  const ribbonPoints = createParticles('ribbon', quality)
-  const ribbon = createRibbon()
-  const ornaments = createOrnaments()
-  const star = createStar()
-  const appearance = createAppearance(
-    needles,
-    snow,
-    dust,
-    ribbonPoints,
-    ribbon,
-    ornaments,
-    star,
+  const tree = renderers[options.template.renderer](
+    quality,
     options.settings,
-  )
-  const instance = new Matrix4()
-  const ornamentCenters = Array.from(
-    { length: ornaments.mesh.count },
-    (_, index) => {
-      ornaments.mesh.getMatrixAt(index, instance)
-      return new Vector3().setFromMatrixPosition(instance)
-    },
+    options.template.topper,
   )
   const photos = createPhotoAnchors(
-    ornamentCenters,
+    tree.layoutPhotos,
     requestFrame,
     Math.min(quality.textureEdge, maxTextureSize),
+    timeline.photos,
   )
   photos.update(options.photos)
-  const batches = [needles, snow, dust, ribbonPoints]
-  const coreRings = [
-    ...ringsFor(needles.points.geometry.attributes.position, 0.025),
-    ...ringsFor(ribbonPoints.points.geometry.attributes.position, 0.03),
-    ...ornamentCenters.flatMap(({ x, y, z }) =>
-      [-0.11, 0.11].map((dy) => ({
-        y: y + dy,
-        radius: Math.hypot(x, z) + 0.11,
-      })),
-    ),
-    { y: 5.13, radius: 0.3 },
-  ]
-  tree.add(
-    needles.points,
-    ribbon.ribbon,
-    ribbonPoints.points,
-    ornaments.mesh,
-    star.root,
-    photos.group,
-  )
-  scene.add(tree, snow.points, dust.points)
+  tree.root.add(photos.group)
+  scene.add(tree.root, tree.environment)
 
   const listeners = new AbortController()
   const { signal } = listeners
   let frame = 0
   let lastFrame = 0
   let lifetime = 0
-  let snowTime = 0
   let reduced = options.reducedMotion
   let elapsed = reduced ? formationDuration : (options.snapshot?.elapsed ?? 0)
   let auto = options.autoRotate
   let animatingFormation = elapsed < formationDuration
   let lost = false
   let disposed = false
+  let resourcesReleased = false
   let failed = false
   let recovery: ReturnType<typeof setTimeout> | undefined
   let viewing = false
@@ -177,28 +136,30 @@ export function createWinterScene(
   function fit(pitch: number) {
     if (cached?.pitch === pitch) return cached.view
     const view = calculateFraming(
-      [...coreRings, ...photos.frameRings],
+      [...tree.rings, ...photos.frameRings],
       width,
       height,
       band ?? { top: 0, bottom: height },
-      appearance.settings.treeScale,
+      tree.settings.treeScale,
       pitch,
       camera.fov,
     )
     if (width > 1 && height > 1) {
-      camera.setViewOffset(width, height, 0, view.offset, width, height)
+      camera.setViewOffset(
+        width,
+        height,
+        view.offsetX,
+        view.offset,
+        width,
+        height,
+      )
     }
     cached = { pitch, view }
     return view
   }
 
-  function blockers() {
-    // Ball geometry fully matches its CPU-side instances once revealed.
-    return ornaments.reveal.value >= 0.91 ? [ornaments.mesh] : []
-  }
-
   function pick(x: number, y: number) {
-    if (viewing || sealed || lost || elapsed < 4.72) return
+    if (viewing || sealed || lost || elapsed < timeline.pickAt) return
     const rect = surface.getBoundingClientRect()
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
       return
@@ -206,7 +167,7 @@ export function createWinterScene(
       camera,
       ((x - rect.left) / rect.width) * 2 - 1,
       1 - ((y - rect.top) / rect.height) * 2,
-      blockers(),
+      tree.blockers(),
     )
   }
 
@@ -266,38 +227,25 @@ export function createWinterScene(
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0
     lastFrame = now
     lifetime += dt
-    const settings = appearance.settings
-    snowTime += dt * settings.snowSpeed
-    appearance.update(dt, reduced)
-    tree.scale.setScalar(settings.treeScale)
+    const settings = tree.settings
     if (!viewing) elapsed = Math.min(formationDuration, elapsed + dt)
-    const phases = formationAt(elapsed)
+    const phases = formationAt(elapsed, timeline)
     if (phases.complete) setForming(false)
 
-    tree.rotation.y = orbit.update(
+    const yaw = orbit.update(
       camera,
       dt,
       auto ? phases.rotation * settings.rotationSpeed : 0,
       !reduced,
     )
-    const time = reduced ? 0 : lifetime
-    for (const { uniforms } of batches) {
-      uniforms.uTime.value = time
-      uniforms.uFormation.value = phases.tree
-      uniforms.uReveal.value = phases.ribbon
-      uniforms.uMotion.value = reduced ? 0 : 1
-    }
-    snow.uniforms.uTime.value = reduced ? 0 : snowTime
-    ribbon.reveal.value = phases.ribbon
-    ribbon.time.value = time
-    ornaments.reveal.value = phases.ornaments
-    ornaments.mesh.visible = phases.ornaments > 0
-    star.root.visible = phases.star > 0
-    star.intensity.value = phases.star * (0.82 + 0.065 * Math.sin(time * 1.7))
-    star.root.scale.setScalar(0.7 + phases.star * 0.3)
-    star.root.rotation.y = -tree.rotation.y
-    star.glow.quaternion.copy(camera.quaternion)
-    star.mesh.rotation.y = 0.16 * Math.sin(time * 0.6)
+    tree.update({
+      camera,
+      yaw,
+      dt,
+      time: reduced ? 0 : lifetime,
+      reduced,
+      phases,
+    })
     photos.animate(elapsed)
     scene.updateMatrixWorld()
     camera.updateMatrixWorld()
@@ -317,6 +265,7 @@ export function createWinterScene(
           error === gl.INVALID_FRAMEBUFFER_OPERATION
         )
           throw new Error('WebGL could not allocate rendering resources')
+        options.onFirstFrame()
       }
     } catch (error) {
       fail(error)
@@ -345,29 +294,19 @@ export function createWinterScene(
     renderer.setPixelRatio(dpr)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    for (const { uniforms } of batches) uniforms.uPixelRatio.value = dpr
-    // Keep short preview canvases from clumping bright branch and ribbon sprites.
-    const shortPreview = Math.max(0.64, Math.min(1, height / 360))
-    needles.uniforms.uPixelRatio.value *= shortPreview
-    ribbonPoints.uniforms.uPixelRatio.value *= shortPreview
+    tree.resize(dpr, height)
     requestFrame()
   }
 
   const observer = new ResizeObserver(resize)
   observer.observe(surface)
 
-  function releaseSceneResources() {
-    scene.traverse((object) => {
-      if (object.parent === photos.group) return
-      if (object instanceof Mesh || object instanceof Points) {
-        object.geometry.dispose()
-        const materials = Array.isArray(object.material)
-          ? object.material
-          : [object.material]
-        for (const material of materials) material.dispose()
-      }
-      if (object === ornaments.mesh) ornaments.mesh.dispose()
-    })
+  function releaseGpu() {
+    if (resourcesReleased) return
+    resourcesReleased = true
+    photos.dispose()
+    tree.dispose()
+    renderer.dispose()
   }
 
   document.addEventListener(
@@ -385,10 +324,11 @@ export function createWinterScene(
       event.preventDefault()
       lost = true
       suspend()
-      // Detach Three.js disposal listeners for the lost GL objects. The
-      // CPU-side scene data will be uploaded again after the context restores.
-      releaseSceneResources()
-      options.onContextChange(true)
+      canvas.style.visibility = 'hidden'
+      // Retire the old caches while their context is still lost. The restore
+      // event is a readiness signal for a fresh canvas and renderer.
+      releaseGpu()
+      options.onContextLost()
       watchRecovery()
     },
     { signal },
@@ -396,11 +336,8 @@ export function createWinterScene(
   canvas.addEventListener(
     'webglcontextrestored',
     () => {
-      lost = false
-      checkGpu = true
       clearTimeout(recovery)
-      options.onContextChange(false)
-      resize()
+      options.onContextRestored()
     },
     { signal },
   )
@@ -415,7 +352,13 @@ export function createWinterScene(
       return { view: orbit.snapshot(), elapsed }
     },
     setSafeBand(value: SafeBand) {
-      if (band?.top === value.top && band.bottom === value.bottom) return
+      if (
+        band?.top === value.top &&
+        band.bottom === value.bottom &&
+        band.left === value.left &&
+        band.right === value.right
+      )
+        return
       band = value
       cached = undefined
       requestFrame()
@@ -426,11 +369,12 @@ export function createWinterScene(
       else requestFrame()
     },
     setSettings(value: SceneSettings) {
-      if (appearance.settings.treeScale !== value.treeScale) cached = undefined
-      appearance.set(value)
+      if (tree.settings.treeScale !== value.treeScale) cached = undefined
+      tree.setSettings(value)
       requestFrame()
     },
     setPhotos(value: readonly Photo[]) {
+      if (lost) return
       const previous = photos.frameRings
       photos.update(value)
       if (previous !== photos.frameRings) cached = undefined
@@ -449,7 +393,7 @@ export function createWinterScene(
           id,
           camera,
           surface.getBoundingClientRect(),
-          blockers(),
+          tree.blockers(),
         )
     },
     replay(immediate = false) {
@@ -478,9 +422,7 @@ export function createWinterScene(
       observer.disconnect()
       listeners.abort()
       orbit.dispose()
-      photos.dispose()
-      releaseSceneResources()
-      renderer.dispose()
+      releaseGpu()
       if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
       scene.clear()
       canvas.remove()

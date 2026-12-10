@@ -9,14 +9,21 @@ import type {
   ThemeId,
 } from '../draft/model'
 import EditorRange from './EditorRange.vue'
+import { resolveTemplate, templates } from '../art/templates'
+import type { ArtSettings, Composition, TemplateId } from '../art/templates'
 
-defineProps<{ scene: SceneSettings }>()
+defineProps<{ scene: SceneSettings; art: ArtSettings }>()
 const emit = defineEmits<{
   change: [patch: Partial<SceneSettings>]
   theme: [id: ThemeId]
+  template: [id: TemplateId]
+  composition: [value: Composition]
   reset: []
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const planning = Object.values(templates).filter(
+  (item) => item.status === 'planned',
+)
 
 const sections: {
   name: string
@@ -46,6 +53,64 @@ const sections: {
 </script>
 
 <template>
+  <fieldset class="editor-fieldset">
+    <legend>{{ t('art.template') }}</legend>
+    <label
+      v-for="item in Object.values(templates).filter(
+        (entry) => entry.status === 'available',
+      )"
+      :key="item.id"
+      class="template-choice"
+    >
+      <img :src="item.preview" alt="" width="360" height="200" loading="lazy" />
+      <input
+        type="radio"
+        name="winter-template"
+        :value="item.id"
+        :checked="art.id === item.id"
+        @change="emit('template', item.id)"
+      />
+      <span class="template-name">{{
+        item.name[locale === 'zh-CN' ? 'zh-CN' : 'en']
+      }}</span>
+      <span class="template-description">{{
+        item.description[locale === 'zh-CN' ? 'zh-CN' : 'en']
+      }}</span>
+    </label>
+    <p class="template-planning">
+      {{
+        t('art.planned', {
+          names: planning
+            .map((item) => item.name[locale === 'zh-CN' ? 'zh-CN' : 'en'])
+            .join(t('art.separator')),
+        })
+      }}
+    </p>
+  </fieldset>
+  <fieldset class="editor-fieldset">
+    <legend>{{ t('art.composition') }}</legend>
+    <label class="editor-text">
+      <span class="visually-hidden">{{ t('art.composition') }}</span>
+      <select
+        name="winter-composition"
+        :value="art.composition"
+        @change="
+          emit(
+            'composition',
+            ($event.target as HTMLSelectElement).value as Composition,
+          )
+        "
+      >
+        <option
+          v-for="value in resolveTemplate(art).compositions"
+          :key="value"
+          :value="value"
+        >
+          {{ t('art.layouts.' + value) }}
+        </option>
+      </select>
+    </label>
+  </fieldset>
   <fieldset class="editor-fieldset">
     <legend>{{ t('editor.theme') }}</legend>
     <div class="theme-options">

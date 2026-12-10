@@ -31,7 +31,8 @@ import FallbackTree from './components/FallbackTree.vue'
 import { observeSafeBand } from './scene/framing'
 import type { SafeBand } from './scene/framing'
 import { isQualityPreference, loadQuality, saveQuality } from './scene/quality'
-import { formationDuration } from './scene/config'
+import { normalizeArt, resolveTemplate, usesCinemaSplit } from './art/templates'
+import type { Composition, TemplateId } from './art/templates'
 import { createMusicPlayer } from './music/player'
 import type { Playback } from './music/player'
 import { builtinAudio, defaultMusic, normalizeMusic } from './music/model'
@@ -58,6 +59,7 @@ import {
   normalizeMemory,
   normalizeScene,
   resolveMemories,
+  selectTemplate,
   setCardField,
   setTheme,
   themes,
@@ -120,6 +122,17 @@ const canExplore = computed(
   () => mode.value !== 'gift' || giftStage.value === 'explore',
 )
 const draft = shallowRef(normalizeDraft(props.initialDraft))
+const template = computed(() => resolveTemplate(draft.value.art))
+const composition = computed(() => draft.value.art.composition)
+const stageSize = shallowRef({ width: 0, height: 0 })
+const cinemaSplit = computed(() =>
+  usesCinemaSplit(
+    composition.value,
+    stageSize.value.width,
+    stageSize.value.height,
+    template.value.cinema,
+  ),
+)
 const audioResources = createAudioResources()
 const localTrack = shallowRef<LocalTrack>()
 const audioBusy = ref(false)
@@ -160,11 +173,14 @@ const overlay = shallowRef<
 const viewer = computed(() =>
   overlay.value?.kind === 'photo' ? overlay.value : undefined,
 )
-watch([gated, mode, giftStage, fallback], async () => {
-  scene?.setSealed(gated.value)
-  await nextTick()
-  safeBand?.read()
-})
+watch(
+  [gated, mode, giftStage, fallback, composition, cinemaSplit],
+  async () => {
+    scene?.setSealed(gated.value)
+    await nextTick()
+    safeBand?.read()
+  },
+)
 const currentIndex = computed(() =>
   photos.value.findIndex(({ id }) => id === viewer.value?.id),
 )
@@ -339,8 +355,21 @@ async function leaveEditor(next: 'scene' | 'preview') {
 function patchScene(patch: Partial<SceneSettings>) {
   draft.value = {
     ...draft.value,
-    scene: normalizeScene({ ...draft.value.scene, ...patch }),
+    scene: normalizeScene({ ...draft.value.scene, ...patch }, draft.value.art),
   }
+}
+
+function changeComposition(value: Composition) {
+  draft.value = {
+    ...draft.value,
+    art: normalizeArt({ ...draft.value.art, composition: value }),
+  }
+}
+
+function changeTemplate(id: TemplateId) {
+  const previous = template.value
+  draft.value = selectTemplate(draft.value, id)
+  if (template.value !== previous && !fallback.value) void startScene()
 }
 
 function applyTheme(theme: ThemeId) {
@@ -483,7 +512,7 @@ function finishFormation() {
 
 function playFallback() {
   fallbackReveal.value++
-  if (snapshot) snapshot.elapsed = formationDuration
+  if (snapshot) snapshot.elapsed = template.value.timeline.formation.duration
   finishFormation()
 }
 
@@ -509,7 +538,7 @@ function openGift() {
   giftStage.value = nextGiftStage(giftStage.value, 'open')
   if (draft.value.music.enabled) void player.play()
   if (reduced.value || !draft.value.opening.motion) revealGift()
-  else openingTimer = setTimeout(revealGift, 1050)
+  else openingTimer = setTimeout(revealGift, template.value.timeline.openingMs)
 }
 
 function replayScene() {
@@ -590,30 +619,38 @@ function useFallback(error?: unknown) {
   playFallback()
 }
 
-async function startScene() {
+async function startScene(recovering = false) {
   const request = ++renderRequest
   stopScene()
   available.value = false
   renderFailed.value = false
-  message.value = 'scene.loading'
+  message.value = recovering ? 'scene.reconnecting' : 'scene.loading'
   try {
     const { createWinterScene } = await import('./scene/winterScene')
     if (request !== renderRequest || destroyed || !surface.value) return
     scene = createWinterScene(surface.value, {
+      template: template.value,
       quality: quality.value,
       snapshot:
         snapshot ??
         (canExplore.value && mode.value === 'gift'
-          ? { elapsed: formationDuration }
+          ? { elapsed: template.value.timeline.formation.duration }
           : undefined),
       reducedMotion: reduced.value,
       autoRotate: rotating.value,
       settings: draft.value.scene,
       photos: photos.value,
       onPhotoOpen: (id) => openPhoto(id, true),
-      onContextChange(lost) {
-        available.value = !lost
-        message.value = lost ? 'scene.reconnecting' : null
+      onContextLost() {
+        available.value = false
+        message.value = 'scene.reconnecting'
+      },
+      onContextRestored() {
+        void startScene(true)
+      },
+      onFirstFrame() {
+        available.value = true
+        message.value = null
       },
       onFailure: useFallback,
       onFormationChange(value) {
@@ -626,8 +663,10 @@ async function startScene() {
     if (sceneBand.value) scene.setSafeBand(sceneBand.value)
     activeTier.value = scene.tier
     fallback.value = false
-    available.value = true
-    message.value = null
+    if (!recovering || gated.value) {
+      available.value = true
+      message.value = null
+    }
   } catch (error) {
     if (request === renderRequest && !destroyed) useFallback(error)
   }
@@ -694,10 +733,16 @@ onMounted(() => {
       surface.value,
       heading.value,
       footer.value,
-      (band) => {
+      (band, width, height) => {
+        if (
+          stageSize.value.width !== width ||
+          stageSize.value.height !== height
+        )
+          stageSize.value = { width, height }
         sceneBand.value = band
         scene?.setSafeBand(band)
       },
+      () => cinemaSplit.value,
     )
   }
   void startScene()
@@ -723,7 +768,10 @@ onUnmounted(() => {
       expanded,
       'is-editing': mode === 'editor',
       'is-visitor': visitor,
+      'cinema-split': cinemaSplit,
+      'is-recovering': message === 'scene.reconnecting',
     }"
+    :data-composition="composition"
     :style="ambientStyle"
   >
     <div
@@ -749,7 +797,16 @@ onUnmounted(() => {
             class="custom-title"
             dir="auto"
           >
-            {{ draft.card.title }}
+            <button
+              type="button"
+              class="title-link"
+              :title="draft.card.title"
+              :aria-label="draft.card.title + ' — ' + t('gift.letter.read')"
+              :disabled="!canExplore"
+              @click="readLetter"
+            >
+              {{ draft.card.title }}
+            </button>
           </h1>
           <I18nT
             v-else
@@ -765,6 +822,22 @@ onUnmounted(() => {
           <p dir="auto">
             {{ cardText(draft.card.subtitle, t('scene.subtitle')) }}
           </p>
+          <template v-if="cinemaSplit && canExplore">
+            <p
+              v-if="draft.card.message.trim()"
+              class="cinema-message"
+              dir="auto"
+            >
+              {{ draft.card.message }}
+            </p>
+            <button
+              type="button"
+              class="editor-button cinema-letter"
+              @click="readLetter"
+            >
+              <Mail :size="16" aria-hidden="true" />{{ t('gift.letter.read') }}
+            </button>
+          </template>
         </div>
 
         <div
@@ -779,7 +852,11 @@ onUnmounted(() => {
           :aria-describedby="available ? 'scene-help' : undefined"
         >
           <FallbackTree
-            v-if="fallback && !gated"
+            v-if="
+              fallback &&
+              !gated &&
+              template.fallback === 'stardust-illustration'
+            "
             :key="fallbackReveal"
             :band="sceneBand"
             :settings="draft.scene"
@@ -788,7 +865,10 @@ onUnmounted(() => {
         </div>
         <p
           class="scene-message"
-          :class="{ 'visually-hidden': !message }"
+          :class="{
+            'visually-hidden': !message,
+            'recovery-notice': message === 'scene.reconnecting',
+          }"
           role="status"
         >
           {{
@@ -847,7 +927,7 @@ onUnmounted(() => {
             <Gift :size="16" aria-hidden="true" />{{ t('gift.fullPreview') }}
           </button>
           <button
-            v-if="visitor && canExplore"
+            v-if="visitor && canExplore && !cinemaSplit"
             type="button"
             class="editor-button"
             @click="readLetter"
@@ -970,7 +1050,9 @@ onUnmounted(() => {
       @theme="applyTheme"
       @card="patchCard"
       @memory="changeMemory"
-      @reset-scene="patchScene(defaultScene())"
+      @template="changeTemplate"
+      @composition="changeComposition"
+      @reset-scene="patchScene(defaultScene(undefined, draft.art))"
       @reset-card="draft = { ...draft, card: { ...defaultCard } }"
       @reset-all="resetAll"
       @open="openPhoto"

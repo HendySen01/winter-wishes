@@ -36,6 +36,16 @@ body {
   height: 100svh;
   background:
     radial-gradient(
+      ellipse 22% 39% at 51% 46%,
+      rgb(102 77 105 / 9%),
+      transparent 85%
+    ),
+    radial-gradient(
+      ellipse 55% 14% at 50% 86%,
+      rgb(122 70 51 / 10%),
+      transparent
+    ),
+    radial-gradient(
       ellipse 39% 19% at 50% 80%,
       rgb(105 55 34 / 15%),
       transparent
@@ -636,9 +646,6 @@ body {
 }
 
 .scene-entries {
-  position: absolute;
-  bottom: 0;
-  left: 0;
   display: flex;
   max-width: 100%;
   gap: 5px;
@@ -646,8 +653,7 @@ body {
   pointer-events: auto;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgb(30 19 26 / 84%);
-  backdrop-filter: blur(14px);
+  background: rgb(30 19 26 / 91%);
 }
 
 .editor-button,
@@ -1030,17 +1036,7 @@ body {
   text-align: end;
 }
 
-@media (max-width: 1200px) {
-  .is-editing .scene-entries {
-    position: relative;
-  }
-}
-
 @media (max-width: 900px) {
-  .scene-entries {
-    position: relative;
-  }
-
   .is-editing .scene-pane {
     right: 0;
     bottom: var(--drawer-height);
@@ -1180,16 +1176,6 @@ body {
 .scene-entries {
   flex-wrap: wrap;
   justify-content: center;
-}
-
-@media (max-width: 1320px) {
-  .scene-entries {
-    position: relative;
-  }
-}
-
-.is-visitor .scene-entries {
-  position: relative;
 }
 
 .audio-controls {
@@ -1621,20 +1607,20 @@ body {
   pointer-events: auto;
 }
 
-@media (max-width: 1320px) {
-  .scene-footer .scene-entries {
-    position: static;
-  }
-}
-
 @media (min-width: 1321px) {
-  .is-visitor .scene-footer .scene-entries {
-    position: static;
+  .experience:not(.is-visitor, [data-composition='immersive']) .scene-footer {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
-  .experience:not(.is-visitor) .scene-settings-panel {
-    left: 0;
-    transform: none;
-    width: 320px;
+
+  .experience:not(.is-visitor, [data-composition='immersive']) .scene-entries {
+    grid-area: 1 / 1 / span 2 / 2;
+    align-self: end;
+    justify-self: start;
+  }
+
+  .experience:not(.is-visitor, [data-composition='immersive'])
+    :is(.scene-controls-inline, .scene-help) {
+    grid-column: 2;
   }
 }
 
@@ -1661,10 +1647,10 @@ body {
   transform: translateX(-50%);
   display: grid;
   gap: 8px;
-  width: min(320px, 100%);
+  width: min(340px, 100%);
   max-height: 47vh;
   max-height: 47dvh;
-  overflow: auto;
+  overflow-y: auto;
   padding: 10px;
   background: #21161f;
   border: 1px solid var(--line);
@@ -1692,6 +1678,8 @@ body {
 
 .quality-field select {
   min-height: 40px;
+  min-width: 0;
+  max-width: 58%;
   padding: 3px 8px;
   font: inherit;
   font-size: 16px;
@@ -1699,6 +1687,196 @@ body {
   background: #2e202a;
   border: 1px solid var(--line);
   border-radius: 6px;
+}
+
+.scene-heading .custom-title {
+  display: block;
+  overflow: visible;
+}
+
+.title-link {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.title-link:disabled {
+  pointer-events: none;
+}
+
+.title-link:focus-visible {
+  outline: 1px solid #f3c196;
+  outline-offset: 3px;
+}
+
+.cinema-split .scene-heading .title-link {
+  margin-inline: 0;
+}
+
+.cinema-split .scene-heading {
+  top: 45%;
+  right: auto;
+  width: min(34%, 32rem);
+  transform: translateY(-50%);
+  text-align: start;
+}
+
+.cinema-split .scene-heading h1 {
+  font-size: clamp(28px, min(4.9vw, 7vh), 68px);
+  line-height: 1;
+}
+
+.cinema-split .scene-heading :is(p, .custom-title) {
+  margin-inline: 0;
+}
+
+.cinema-split .scene-heading .cinema-message {
+  margin-top: 17px;
+  line-height: 1.55;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}
+
+.cinema-letter {
+  margin-top: 14px;
+  pointer-events: auto;
+}
+
+[data-composition='cinema']:not(.cinema-split) .scene-heading p {
+  max-width: 34ch;
+}
+
+[data-composition='immersive'] .brand > span:last-child,
+[data-composition='immersive'] .scene-help,
+[data-composition='immersive'] .scene-controls-inline {
+  display: none;
+}
+
+[data-composition='immersive'] .scene-settings-panel .scene-controls-compact {
+  display: flex;
+}
+
+.scene-controls-compact button {
+  flex: 1;
+  padding-inline: 8px;
+}
+
+.scene-controls-compact button span {
+  display: none;
+}
+
+[data-composition='immersive'] .scene-heading h1 {
+  font-size: clamp(23px, 4.3vh, 46px);
+}
+
+[data-composition='immersive'] .scene-heading p {
+  -webkit-line-clamp: 1;
+}
+
+.scene-message.recovery-notice {
+  width: max-content;
+  max-width: calc(100% - 36px);
+  padding: 13px 18px;
+  border: 1px solid #74564e;
+  border-radius: 10px;
+  background: #211620;
+  color: #fff0e1;
+}
+
+.is-recovering .scene-surface canvas {
+  visibility: hidden;
+}
+
+.template-choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px 9px;
+  cursor: pointer;
+}
+
+.template-choice img {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.8;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.template-choice input {
+  accent-color: #eaa68b;
+}
+
+.template-name {
+  color: #ffead9;
+}
+
+.template-description,
+.template-planning {
+  grid-column: 1 / -1;
+  color: #ceb1a7;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (max-width: 360px) {
+  .experience {
+    --heading-top: max(75px, calc(env(safe-area-inset-top) + 58px));
+  }
+
+  .scene-heading .custom-title {
+    font-size: clamp(19px, 6.8vw, 25px);
+    line-height: 1.11;
+  }
+  .scene-heading .title-link {
+    -webkit-line-clamp: 3;
+  }
+
+  .is-editing .scene-heading {
+    top: max(72px, calc(env(safe-area-inset-top) + 50px));
+  }
+
+  .is-editing .scene-heading .custom-title {
+    font-size: 19px;
+  }
+
+  .is-editing .title-link {
+    -webkit-line-clamp: 2;
+  }
+
+  .is-editing .scene-entries {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .is-editing .controls .replay-button span {
+    display: none;
+  }
+}
+
+@media (max-height: 490px) {
+  .cinema-split .scene-heading h1 {
+    font-size: clamp(22px, 6vh, 34px);
+  }
+  .cinema-split .scene-heading .cinema-message {
+    -webkit-line-clamp: 2;
+    margin-top: 9px;
+  }
 }
 
 .scene-surface.has-fallback {
@@ -1746,7 +1924,7 @@ body {
     display: none;
   }
 
-  .is-visitor .scene-heading {
+  .is-visitor:not(.cinema-split) .scene-heading {
     top: max(49px, calc(env(safe-area-inset-top) + 37px));
   }
 
@@ -1784,14 +1962,5 @@ body {
 
   .is-visitor .scene-settings-panel .scene-controls-compact {
     display: flex;
-  }
-
-  .scene-controls-compact button {
-    flex: 1;
-    padding-inline: 8px;
-  }
-
-  .scene-controls-compact button span {
-    display: none;
   }
 }

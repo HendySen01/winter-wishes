@@ -15,6 +15,8 @@ import type { Photo } from '../memories/model'
 import { smoothStep } from './config'
 import { canopyRadius } from './treeGeometry'
 import type { Ring } from './framing'
+import { stardust } from '../art/templates'
+import type { FormationTimeline } from '../art/templates'
 
 const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const slots = [2.17, 1.04, 3.23, 1.57, 2.72, 0.81, 3.55, 1.9]
@@ -145,9 +147,10 @@ const fragmentShader = /* glsl */ `
 `
 
 export function createPhotoAnchors(
-  ornaments: readonly Vector3[],
+  layout: (photos: readonly Photo[]) => ReturnType<typeof layoutPhotos>,
   invalidate: () => void,
   textureEdge = 256,
+  timeline: FormationTimeline['photos'] = stardust.timeline.formation.photos,
 ) {
   const group = new Group()
   group.name = 'photo-anchors'
@@ -195,7 +198,7 @@ export function createPhotoAnchors(
     )
     if (nextSignature === signature) return
     signature = nextSignature
-    const mounts = layoutPhotos(ordered, ornaments)
+    const mounts = layout(ordered)
     frameRings = mounts.flatMap((mount) => {
       const angle = new Euler(
         -0.055,
@@ -279,8 +282,9 @@ export function createPhotoAnchors(
 
   function animate(elapsed: number) {
     for (const [id, { mesh, mount, index }] of cards) {
-      const start = 3.63 + (index / Math.max(1, cards.size - 1)) * 1.14
-      const phase = smoothStep(start, start + 0.58, elapsed)
+      const start =
+        timeline[0] + (index / Math.max(1, cards.size - 1)) * timeline[1]
+      const phase = smoothStep(start, start + timeline[2], elapsed)
       mesh.visible = id !== hidden && phase > 0.01
       mesh.position.copy(mount.position)
       mesh.position.y += (1 - phase) * 0.16
