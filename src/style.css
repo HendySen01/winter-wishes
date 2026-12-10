@@ -710,7 +710,7 @@ body {
 
 .editor-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 6px;
   padding: 3px;
@@ -938,7 +938,8 @@ body {
 }
 
 .editor-text input,
-.editor-text textarea {
+.editor-text textarea,
+.editor-text select {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -992,30 +993,6 @@ body {
   text-align: end;
 }
 
-.scene-note {
-  position: absolute;
-  z-index: 2;
-  top: calc(var(--heading-top) + 95px);
-  left: var(--gutter);
-  max-width: min(320px, calc(100% - var(--gutter) * 2));
-}
-
-.scene-note summary {
-  width: max-content;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: #f0d7c6;
-  background: #2a1b25;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.scene-note .editor-card-preview {
-  max-height: 49svh;
-  overflow: auto;
-}
-
 @media (max-width: 1200px) {
   .is-editing .scene-entries {
     position: relative;
@@ -1056,7 +1033,8 @@ body {
   }
 
   .editor-text input,
-  .editor-text textarea {
+  .editor-text textarea,
+  .editor-text select {
     font-size: 16px;
   }
 
@@ -1076,11 +1054,6 @@ body {
     margin-top: 4px;
   }
 
-  .is-editing .scene-surface {
-    top: 62px;
-    bottom: 40px;
-  }
-
   .is-editing .scene-footer {
     display: flex;
     align-items: center;
@@ -1095,10 +1068,6 @@ body {
 }
 
 @media (max-width: 480px) {
-  .scene-surface {
-    bottom: 64px;
-  }
-
   .scene-entries .editor-button {
     min-height: 34px;
   }
@@ -1136,18 +1105,454 @@ body {
     font-size: 22px;
   }
 
-  .is-editing .scene-surface {
-    top: 34px;
-    bottom: 24px;
-  }
-
   .is-editing .masthead {
     top: 4px;
+  }
+}
+
+@media (min-width: 590px) and (max-width: 900px) and (max-height: 490px) {
+  .is-editing .scene-pane {
+    right: var(--editor-width);
+    bottom: 0;
+  }
+
+  .draft-editor {
+    inset: 0 0 0 auto;
+    width: var(--editor-width);
+    height: auto;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .experience {
     transition: none;
+  }
+}
+
+.scene-pane.is-sealed .scene-surface {
+  visibility: hidden;
+}
+
+.scene-pane.is-sealed > :not(.scene-frame),
+.scene-pane.is-sealed :is(.scene-heading, .scene-message) {
+  visibility: hidden;
+}
+
+.scene-entries {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+@media (max-width: 1320px) {
+  .scene-entries {
+    position: relative;
+  }
+}
+
+.is-visitor .scene-entries {
+  position: relative;
+}
+
+.audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.audio-controls button {
+  min-width: 40px;
+  min-height: 39px;
+}
+
+.audio-volume {
+  display: flex;
+  align-items: center;
+  padding-inline: 5px;
+  min-height: 40px;
+}
+
+.audio-volume input {
+  width: clamp(65px, 11vw, 112px);
+  accent-color: #e7ab8d;
+}
+
+.audio-status {
+  margin: 0 4px;
+  color: #f3c7ab;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.visitor-audio {
+  pointer-events: auto;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(30 19 26 / 88%);
+}
+
+.music-audition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-block: 7px;
+  font-size: 12px;
+}
+
+.music-filename {
+  overflow-wrap: anywhere;
+}
+
+.gift-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: max(12px, env(safe-area-inset-top))
+    max(var(--gutter), env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(var(--gutter), env(safe-area-inset-left));
+  background:
+    radial-gradient(circle at 18% 25%, #fadaae60 0 1px, transparent 2px),
+    radial-gradient(circle at 77% 37%, #e4b8aa55 0 1px, transparent 2px),
+    radial-gradient(circle at 47% 74%, #ffdeb859 0 1px, transparent 2px),
+    radial-gradient(circle at 89% 75%, #dfaeb946 0 1px, transparent 2px),
+    radial-gradient(ellipse at 50% 57%, #40232b 0%, #1b1019 40%, #080609 75%);
+}
+
+.gift-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.gift-masthead .locale-switch {
+  margin-inline-start: auto;
+}
+
+.gift-content {
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: clamp(15px, 3.2dvh, 34px);
+  min-width: 0;
+  text-align: center;
+}
+
+.gift-intro p {
+  margin: 0.55em 0 0;
+  color: #ecd0bd;
+  font-size: clamp(12px, 2.4vw, 15px);
+}
+.gift-intro .gift-recipient {
+  margin: 0 0 0.55em;
+  color: #f1b693;
+  overflow-wrap: anywhere;
+}
+.gift-intro h1 {
+  margin: 0;
+  color: #fce6d1;
+  font:
+    500 clamp(38px, 7.4vw, 77px) / 1 'Cormorant Garamond',
+    'Songti SC',
+    SimSun,
+    serif;
+}
+
+.gift-envelope {
+  display: block;
+  width: min(70vw, 430px, 54dvh);
+  aspect-ratio: 1.64;
+  border: 0;
+  background: none;
+  padding: 0;
+  perspective: 700px;
+  cursor: pointer;
+}
+
+.gift-envelope:focus-visible {
+  outline: 2px solid #ffc59c;
+  outline-offset: 9px;
+  border-radius: 7px;
+}
+
+.envelope-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 13px 33px #070308e5);
+  transition: transform 180ms ease;
+}
+.gift-envelope:hover:not(:disabled) .envelope-art {
+  transform: translateY(-3px) rotate(-2deg);
+}
+
+.envelope-art > span {
+  position: absolute;
+  display: block;
+}
+.envelope-back {
+  inset: 0;
+  background: linear-gradient(152deg, #754246, #a66861 62%, #c18b77);
+  border: 1px solid #cd977a;
+  border-radius: 4px;
+}
+.envelope-paper {
+  inset: 9% 8% 6%;
+  border-radius: 3px;
+  border: 1px solid #dcab82;
+  background: linear-gradient(153deg, #fff0d7, #c29376);
+  box-shadow: inset 0 0 0 5px #efd0a73d;
+}
+.envelope-folds {
+  inset: 0;
+  background: linear-gradient(147deg, #c88f7b, #945758 75%);
+  border: 1px solid #d09b84;
+  border-radius: 4px;
+  clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%);
+}
+.envelope-folds::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 100%, 50% 43%, 100% 100%);
+  background: linear-gradient(165deg, #e3ac91, #ae6b65);
+}
+.envelope-flap {
+  inset: 0 0 31%;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: linear-gradient(153deg, #f2c8a5, #c88b76 72%);
+  transform-origin: top center;
+}
+.envelope-art > .envelope-seal {
+  top: 53%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: clamp(34px, 10vw, 63px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid #b86961;
+  border-radius: 50%;
+  color: #ffdfae;
+  background: radial-gradient(circle at 34% 27%, #ad5555 5%, #6a2e3c 74%);
+  box-shadow:
+    0 3px 10px #50232796,
+    inset 0 0 0 4px #8c444a;
+}
+
+.gift-buttons {
+  min-height: 44px;
+}
+.gift-open-button {
+  min-height: 44px;
+  padding-inline: 18px;
+  border-color: #c58c6f;
+  background: linear-gradient(150deg, #774a47, #53313b);
+}
+
+.is-opening .envelope-seal {
+  animation: seal-release 360ms ease both;
+}
+.is-opening .gift-intro {
+  animation: intro-depart 280ms ease both;
+}
+@keyframes intro-depart {
+  to {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+.is-opening .envelope-flap {
+  animation: open-flap 550ms 140ms cubic-bezier(0.32, 0.72, 0.25, 1) both;
+}
+.is-opening .envelope-paper {
+  animation: lift-paper 740ms 290ms cubic-bezier(0.23, 0.7, 0.2, 1) both;
+}
+@keyframes seal-release {
+  to {
+    transform: translate(-50%, -60%) scale(0.68);
+    opacity: 0;
+  }
+}
+@keyframes open-flap {
+  to {
+    transform: rotateX(174deg);
+    filter: brightness(0.87);
+  }
+}
+@keyframes lift-paper {
+  to {
+    transform: translateY(-48%);
+  }
+}
+
+.gift-fade-leave-active {
+  transition: opacity 380ms ease;
+  pointer-events: none;
+}
+.gift-fade-leave-to {
+  opacity: 0;
+}
+
+.winter-letter {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: max(10px, env(safe-area-inset-top))
+    max(13px, env(safe-area-inset-right)) max(13px, env(safe-area-inset-bottom))
+    max(13px, env(safe-area-inset-left));
+  width: 100%;
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100%;
+  border: 0;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+}
+.winter-letter[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+  gap: 10px;
+}
+.winter-letter::backdrop {
+  background: rgb(11 6 12 / 72%);
+  backdrop-filter: blur(2px);
+}
+.letter-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.letter-actions > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.letter-paper {
+  position: relative;
+  align-self: center;
+  width: min(100%, 610px);
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: clamp(18px, 5.8vmin, 46px);
+  border: 1px solid #d8aa79;
+  outline: 1px solid #b784557d;
+  outline-offset: -8px;
+  border-radius: 3px;
+  color: #422a2b;
+  background: radial-gradient(ellipse at 50% 35%, #fff4dd, #ead8ba);
+  box-shadow: 0 22px 70px #1b0b17c9;
+  animation: letter-arrive 280ms ease both;
+}
+.letter-heading {
+  text-align: center;
+  padding-bottom: clamp(9px, 2vmin, 21px);
+  border-bottom: 1px solid #c28d634d;
+  overflow-wrap: anywhere;
+}
+.letter-heading svg {
+  color: #a16a3d;
+}
+.letter-heading h2 {
+  margin: 5px 0;
+  font:
+    500 clamp(29px, 6vmin, 50px) / 1 'Cormorant Garamond',
+    'Songti SC',
+    SimSun,
+    serif;
+}
+.letter-heading p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #775342;
+}
+.letter-scroll {
+  padding: clamp(10px, 2vmin, 16px) 2px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color-scheme: light;
+  overflow-wrap: anywhere;
+}
+.letter-scroll:focus-visible {
+  outline: 1px solid #a87853;
+  outline-offset: 2px;
+}
+.letter-scroll p {
+  margin: 0 0 10px;
+  line-height: 1.65;
+}
+.letter-text {
+  white-space: pre-wrap;
+  font-family: 'Cormorant Garamond', Georgia, 'Songti SC', SimSun, serif;
+  font-size: clamp(19px, 5vmin, 25px);
+}
+.letter-signature {
+  text-align: end;
+  color: #7e4c3c;
+}
+.winter-letter.is-closing .letter-paper {
+  animation: letter-depart 180ms ease both;
+}
+@keyframes letter-arrive {
+  from {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+}
+@keyframes letter-depart {
+  to {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 510px) {
+  .is-visitor .scene-footer {
+    gap: 5px;
+  }
+  .is-visitor .scene-entries button {
+    font-size: 11px;
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (max-height: 470px) {
+  .gift-content {
+    gap: 12px;
+  }
+  .gift-envelope {
+    width: min(38dvh, 68vw);
+  }
+  .gift-intro h1 {
+    font-size: clamp(28px, 8.6dvh, 41px);
+  }
+  .letter-paper {
+    padding: 17px 25px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gift-fade-leave-active,
+  .envelope-art {
+    transition: none;
+  }
+  .letter-paper,
+  .winter-letter.is-closing .letter-paper {
+    animation: none;
   }
 }

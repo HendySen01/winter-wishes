@@ -3,4 +3,5 @@ import App from './App.vue'
 import { i18n } from './i18n'
 import './style.css'
 
-createApp(App).use(i18n).mount('#app')
+const visitorOnly = new URLSearchParams(location.search).get('view') === 'gift'
+createApp(App, { visitorOnly }).use(i18n).mount('#app')

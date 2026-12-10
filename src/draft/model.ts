@@ -1,3 +1,5 @@
+import { defaultMusic, normalizeMusic } from '../music/model'
+import type { MusicSettings } from '../music/model'
 import { photoLimit, samplePhotos } from '../memories/model'
 import type { Photo } from '../memories/model'
 
@@ -104,6 +106,8 @@ export interface WishDraft {
   version: typeof draftVersion
   card: CardSettings
   scene: SceneSettings
+  music: MusicSettings
+  opening: { motion: boolean }
   memories: { scale: number; items: readonly MemoryDraft[] }
 }
 
@@ -159,6 +163,8 @@ export function defaultDraft(): WishDraft {
     version: draftVersion,
     card: { ...defaultCard },
     scene: defaultScene(),
+    music: defaultMusic(),
+    opening: { motion: true },
     memories: {
       scale: 1,
       items: samplePhotos.map((photo) => memoryFromPhoto(photo)),
@@ -242,6 +248,10 @@ export function normalizeDraft(input: unknown): WishDraft {
   const result = defaultDraft()
   if (source.version !== draftVersion) return result
   result.scene = normalizeScene(source.scene)
+  result.music = normalizeMusic(source.music)
+  const opening = object(source.opening)
+  if (typeof opening.motion === 'boolean')
+    result.opening.motion = opening.motion
   const card = object(source.card)
   for (const key of Object.keys(cardLimits) as CardField[])
     result.card[key] = plain(card[key], cardLimits[key])

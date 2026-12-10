@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { Eye, RotateCcw, X } from '@lucide/vue'
+import { Eye, Gift, RotateCcw, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import type {
   CardField,
@@ -14,6 +14,10 @@ import type { ImportIssue } from '../memories/resources'
 import CardEditor from './CardEditor.vue'
 import PhotoTools from './PhotoTools.vue'
 import SceneEditor from './SceneEditor.vue'
+import MusicEditor from './MusicEditor.vue'
+import type { MusicSettings } from '../music/model'
+import type { Playback } from '../music/player'
+import type { LocalTrack, AudioIssue } from '../music/resources'
 
 defineProps<{
   draft: WishDraft
@@ -21,10 +25,21 @@ defineProps<{
   importing: boolean
   issues: Partial<Record<ImportIssue, number>>
   added: number | null
+  playback: Playback
+  localTrack?: LocalTrack
+  audioBusy: boolean
+  audioIssue?: AudioIssue
 }>()
 const emit = defineEmits<{
   close: []
   preview: []
+  gift: []
+  music: [patch: Partial<MusicSettings>]
+  motion: [enabled: boolean]
+  audition: []
+  loadAudio: [file: File]
+  removeAudio: []
+  resetMusic: []
   scene: [patch: Partial<SceneSettings>]
   theme: [id: ThemeId]
   resetScene: []
@@ -45,7 +60,7 @@ const emit = defineEmits<{
   resetPhotoSizes: []
 }>()
 const { t } = useI18n()
-const tabs = ['scene', 'memories', 'card'] as const
+const tabs = ['scene', 'memories', 'card', 'music'] as const
 const tab = ref<(typeof tabs)[number]>('scene')
 const heading = ref<HTMLElement>()
 const contents = ref<HTMLElement>()
@@ -188,6 +203,27 @@ function escape(event: KeyboardEvent) {
           @reset="emit('resetCard')"
         />
       </section>
+      <section
+        id="editor-panel-music"
+        role="tabpanel"
+        aria-labelledby="editor-tab-music"
+        v-show="tab === 'music'"
+      >
+        <MusicEditor
+          :music="draft.music"
+          :state="playback"
+          :motion="draft.opening.motion"
+          :local="localTrack"
+          :busy="audioBusy"
+          :issue="audioIssue"
+          @change="emit('music', $event)"
+          @motion="emit('motion', $event)"
+          @toggle="emit('audition')"
+          @load="emit('loadAudio', $event)"
+          @remove="emit('removeAudio')"
+          @reset="emit('resetMusic')"
+        />
+      </section>
     </div>
     <footer class="editor-footer">
       <div v-if="confirmReset" class="editor-reset">
@@ -204,7 +240,7 @@ function escape(event: KeyboardEvent) {
           <button
             type="button"
             class="editor-button"
-            :disabled="importing"
+            :disabled="importing || audioBusy"
             @click="applyReset"
           >
             {{ t('editor.resetAll') }}
@@ -216,17 +252,21 @@ function escape(event: KeyboardEvent) {
           ref="reset"
           type="button"
           class="editor-button"
-          :disabled="importing"
+          :disabled="importing || audioBusy"
           @click="askReset"
         >
           <RotateCcw :size="15" aria-hidden="true" />{{ t('editor.resetAll') }}
         </button>
+        <button type="button" class="editor-button" @click="emit('preview')">
+          <Eye :size="16" aria-hidden="true" />{{ t('gift.quickPreview') }}
+        </button>
         <button
           type="button"
           class="editor-button editor-primary"
-          @click="emit('preview')"
+          :disabled="importing || audioBusy"
+          @click="emit('gift')"
         >
-          <Eye :size="16" aria-hidden="true" />{{ t('editor.preview') }}
+          <Gift :size="15" aria-hidden="true" />{{ t('gift.fullPreview') }}
         </button>
       </template>
     </footer>

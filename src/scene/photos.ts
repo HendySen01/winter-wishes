@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  Euler,
   Group,
   Mesh,
   Raycaster,
@@ -13,6 +14,7 @@ import type { Intersection, Object3D, PerspectiveCamera } from 'three'
 import type { Photo } from '../memories/model'
 import { smoothStep } from './config'
 import { canopyRadius } from './treeGeometry'
+import type { Ring } from './framing'
 
 const goldenAngle = Math.PI * (3 - Math.sqrt(5))
 const slots = [2.17, 1.04, 3.23, 1.57, 2.72, 0.81, 3.55, 1.9]
@@ -163,6 +165,7 @@ export function createPhotoAnchors(
   let hidden: string | undefined
   let hovered: string | undefined
   let signature = ''
+  let frameRings: Ring[] = []
 
   function remove(id: string) {
     const card = cards.get(id)
@@ -192,6 +195,24 @@ export function createPhotoAnchors(
     if (nextSignature === signature) return
     signature = nextSignature
     const mounts = layoutPhotos(ordered, ornaments)
+    frameRings = mounts.flatMap((mount) => {
+      const angle = new Euler(
+        -0.055,
+        Math.PI / 2 - mount.angle,
+        mount.tilt,
+        'YXZ',
+      )
+      return [-0.5, 0.5].flatMap((x) =>
+        [-0.5, 0.5].flatMap((y) =>
+          [-0.013, 0.013].map((z) => {
+            const point = new Vector3(x * mount.width, y * mount.height, z)
+              .applyEuler(angle)
+              .add(mount.position)
+            return { y: point.y, radius: Math.hypot(point.x, point.z) }
+          }),
+        ),
+      )
+    })
     const ids = new Set(ordered.map((photo) => photo.id))
     for (const id of cards.keys()) if (!ids.has(id)) remove(id)
     for (const [index, photo] of ordered.entries()) {
@@ -283,6 +304,9 @@ export function createPhotoAnchors(
 
   return {
     group,
+    get frameRings() {
+      return frameRings
+    },
     update,
     animate,
     hover(id: string | undefined) {

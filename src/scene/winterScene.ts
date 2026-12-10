@@ -15,6 +15,8 @@ import { createOrbit } from './orbit'
 import { createParticles } from './particles'
 import { createPhotoAnchors } from './photos'
 import { createAppearance } from './appearance'
+import { calculateFraming, ringsFor } from './framing'
+import type { SafeBand } from './framing'
 import type { SceneSettings } from '../draft/model'
 import type { Photo } from '../memories/model'
 
@@ -55,7 +57,7 @@ export function createWinterScene(
     matchMedia('(pointer: coarse)').matches || surface.clientWidth < 680
   const quality = small ? qualityProfiles.mobile : qualityProfiles.desktop
   const scene = new Scene()
-  const camera = new PerspectiveCamera(38, 1, 0.12, 38)
+  const camera = new PerspectiveCamera(38, 1, 0.12, 80)
   const tree = new Group()
   const needles = createParticles('tree', quality)
   const snow = createParticles('snow', quality)
@@ -85,6 +87,17 @@ export function createWinterScene(
   const photos = createPhotoAnchors(ornamentCenters, requestFrame)
   photos.update(options.photos)
   const batches = [needles, snow, dust, ribbonPoints]
+  const coreRings = [
+    ...ringsFor(needles.points.geometry.attributes.position, 0.025),
+    ...ringsFor(ribbonPoints.points.geometry.attributes.position, 0.03),
+    ...ornamentCenters.flatMap(({ x, y, z }) =>
+      [-0.11, 0.11].map((dy) => ({
+        y: y + dy,
+        radius: Math.hypot(x, z) + 0.11,
+      })),
+    ),
+    { y: 5.13, radius: 0.3 },
+  ]
   tree.add(
     needles.points,
     ribbon.ribbon,
@@ -108,11 +121,40 @@ export function createWinterScene(
   let lost = false
   let disposed = false
   let viewing = false
+  let sealed = false
+  let width = 1
+  let height = 1
+  let band: SafeBand | undefined
+  let cached:
+    { pitch: number; view: ReturnType<typeof calculateFraming> } | undefined
   let mouse: { x: number; y: number } | undefined
-  const orbit = createOrbit(surface, requestFrame, {
-    pick,
-    open: options.onPhotoOpen,
-  })
+  const orbit = createOrbit(
+    surface,
+    requestFrame,
+    {
+      pick,
+      open: options.onPhotoOpen,
+    },
+    fit,
+  )
+
+  function fit(pitch: number) {
+    if (cached?.pitch === pitch) return cached.view
+    const view = calculateFraming(
+      [...coreRings, ...photos.frameRings],
+      width,
+      height,
+      band ?? { top: 0, bottom: height },
+      appearance.settings.treeScale,
+      pitch,
+      camera.fov,
+    )
+    if (width > 1 && height > 1) {
+      camera.setViewOffset(width, height, 0, view.offset, width, height)
+    }
+    cached = { pitch, view }
+    return view
+  }
 
   function blockers() {
     // Ball geometry fully matches its CPU-side instances once revealed.
@@ -120,7 +162,7 @@ export function createWinterScene(
   }
 
   function pick(x: number, y: number) {
-    if (viewing || lost || elapsed < 4.72) return
+    if (viewing || sealed || lost || elapsed < 4.72) return
     const rect = surface.getBoundingClientRect()
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
       return
@@ -151,7 +193,7 @@ export function createWinterScene(
   )
 
   function requestFrame() {
-    if (!frame && !document.hidden && !lost && !disposed)
+    if (!frame && !document.hidden && !lost && !sealed && !disposed)
       frame = requestAnimationFrame(render)
   }
 
@@ -222,8 +264,10 @@ export function createWinterScene(
   }
 
   function resize() {
-    const { clientWidth: width, clientHeight: height } = surface
-    if (!width || !height) return
+    if (!surface.clientWidth || !surface.clientHeight) return
+    width = surface.clientWidth
+    height = surface.clientHeight
+    cached = undefined
     const dpr = Math.min(
       devicePixelRatio,
       quality.pixelRatio,
@@ -232,7 +276,6 @@ export function createWinterScene(
     renderer.setPixelRatio(dpr)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    camera.updateProjectionMatrix()
     for (const { uniforms } of batches) uniforms.uPixelRatio.value = dpr
     // Keep short preview canvases from clumping bright branch and ribbon sprites.
     const shortPreview = Math.max(0.64, Math.min(1, height / 360))
@@ -293,12 +336,26 @@ export function createWinterScene(
   options.onFormationChange(animatingFormation)
 
   return {
+    setSafeBand(value: SafeBand) {
+      if (band?.top === value.top && band.bottom === value.bottom) return
+      band = value
+      cached = undefined
+      requestFrame()
+    },
+    setSealed(value: boolean) {
+      sealed = value
+      if (sealed) suspend()
+      else requestFrame()
+    },
     setSettings(value: SceneSettings) {
+      if (appearance.settings.treeScale !== value.treeScale) cached = undefined
       appearance.set(value)
       requestFrame()
     },
     setPhotos(value: readonly Photo[]) {
+      const previous = photos.frameRings
       photos.update(value)
+      if (previous !== photos.frameRings) cached = undefined
       requestFrame()
     },
     setViewer(active: boolean, id?: string) {
@@ -317,9 +374,9 @@ export function createWinterScene(
           blockers(),
         )
     },
-    replay() {
-      elapsed = 0
-      setForming(true)
+    replay(immediate = false) {
+      elapsed = immediate ? formationDuration : 0
+      setForming(!immediate)
       requestFrame()
     },
     setAutoRotate(value: boolean) {

@@ -9,11 +9,32 @@ import {
   watch,
 } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
-import { Hand, Images, Mouse, Pencil, Sparkle } from '@lucide/vue'
+import {
+  Gift,
+  Hand,
+  Images,
+  Mail,
+  Mouse,
+  Pencil,
+  RotateCcw,
+  Sparkle,
+} from '@lucide/vue'
 import LocaleSwitch from './components/LocaleSwitch.vue'
 import SceneControls from './components/SceneControls.vue'
 import DraftEditor from './components/DraftEditor.vue'
 import PhotoViewer from './components/PhotoViewer.vue'
+import GiftOpening from './components/GiftOpening.vue'
+import WinterLetter from './components/WinterLetter.vue'
+import AudioControls from './components/AudioControls.vue'
+import { observeSafeBand } from './scene/framing'
+import { createMusicPlayer } from './music/player'
+import type { Playback } from './music/player'
+import { builtinAudio, defaultMusic, normalizeMusic } from './music/model'
+import type { MusicSettings } from './music/model'
+import { createAudioResources } from './music/resources'
+import type { LocalTrack, AudioIssue } from './music/resources'
+import { nextGiftStage } from './visitor/flow'
+import type { GiftStage } from './visitor/flow'
 import { adjacentPhoto, photoLimit, samplePhotos } from './memories/model'
 import type { Photo } from './memories/model'
 import { createLocalPhotoResources } from './memories/resources'
@@ -29,6 +50,7 @@ import {
   defaultScene,
   memoryFromPhoto,
   moveMemory,
+  normalizeDraft,
   normalizeMemory,
   normalizeScene,
   resolveMemories,
@@ -43,7 +65,16 @@ import type {
   ThemeId,
 } from './draft/model'
 
+const props = defineProps<{
+  visitorOnly?: boolean
+  initialDraft?: unknown
+  resolveStoredPhoto?: (key: string) => Photo | undefined
+  resolveStoredAudio?: (key: string) => string | undefined
+}>()
+
 const shell = ref<HTMLElement>()
+const heading = ref<HTMLElement>()
+const footer = ref<HTMLElement>()
 const surface = ref<HTMLDivElement>()
 const rotating = ref(true)
 const fullscreen = ref(false)
@@ -61,32 +92,65 @@ let scene: WinterScene | undefined
 const editor = ref<InstanceType<typeof DraftEditor>>()
 const albumButton = ref<HTMLButtonElement>()
 const editButton = ref<HTMLButtonElement>()
-const mode = ref<'scene' | 'editor' | 'preview'>('scene')
-const draft = shallowRef(defaultDraft())
+const mode = ref<'scene' | 'editor' | 'preview' | 'gift'>(
+  props.visitorOnly ? 'gift' : 'scene',
+)
+const giftStage = ref<GiftStage>('sealed')
+const gated = computed(
+  () =>
+    mode.value === 'gift' && ['sealed', 'opening'].includes(giftStage.value),
+)
+const visitor = computed(
+  () => mode.value === 'gift' || mode.value === 'preview',
+)
+const canExplore = computed(
+  () => mode.value !== 'gift' || giftStage.value === 'explore',
+)
+const draft = shallowRef(normalizeDraft(props.initialDraft))
+const audioResources = createAudioResources()
+const localTrack = shallowRef<LocalTrack>()
+const audioBusy = ref(false)
+const audioIssue = ref<AudioIssue>()
+const playback = shallowRef<Playback>({
+  status: 'idle',
+  wantsPlayback: false,
+  volume: draft.value.music.volume,
+  muted: draft.value.music.muted,
+})
+const player = createMusicPlayer((state) => {
+  playback.value = state
+})
+let openingTimer: ReturnType<typeof setTimeout> | undefined
+let safeBand: ReturnType<typeof observeSafeBand> | undefined
 const catalog = shallowRef(
   new Map(samplePhotos.map((photo) => [photo.id, photo])),
 )
 const photos = computed(() =>
   resolveMemories(draft.value.memories, (asset) =>
-    asset.kind === 'stored' ? undefined : catalog.value.get(asset.key),
+    asset.kind === 'stored'
+      ? props.resolveStoredPhoto?.(asset.key)
+      : catalog.value.get(asset.key),
   ),
 )
 const ambientStyle = computed(() => ({
   '--scene-ambient': themes[draft.value.scene.theme].ambient,
 }))
-const cardNote = computed(() =>
-  [
-    draft.value.card.recipient,
-    draft.value.card.message,
-    draft.value.card.signature,
-  ].some((field) => field.trim()),
-)
 watch(
   () => draft.value.scene,
   (settings) => scene?.setSettings(settings),
 )
 watch(photos, (value) => scene?.setPhotos(value))
-const viewer = shallowRef<{ id: string; origin?: DOMRect }>()
+const overlay = shallowRef<
+  { kind: 'photo'; id: string; origin?: DOMRect } | { kind: 'letter' }
+>()
+const viewer = computed(() =>
+  overlay.value?.kind === 'photo' ? overlay.value : undefined,
+)
+watch([gated, mode, giftStage], async () => {
+  scene?.setSealed(gated.value)
+  await nextTick()
+  safeBand?.read()
+})
 const currentIndex = computed(() =>
   photos.value.findIndex(({ id }) => id === viewer.value?.id),
 )
@@ -111,17 +175,26 @@ const fullscreenLabel = computed(() =>
 )
 
 function openPhoto(id: string, fromTree = false) {
-  if (!photos.value.some((photo) => photo.id === id) || viewer.value) return
+  if (
+    !canExplore.value ||
+    overlay.value ||
+    !photos.value.some((photo) => photo.id === id)
+  )
+    return
   const projection = scene?.projectPhoto(id)
   restoreFocus = fromTree
     ? surface.value
     : (document.activeElement as HTMLElement)
-  viewer.value = { id, origin: fromTree ? projection : undefined }
+  overlay.value = {
+    kind: 'photo',
+    id,
+    origin: fromTree ? projection : undefined,
+  }
   scene?.setViewer(true, projection ? id : undefined)
 }
 
 function selectPhoto(id: string) {
-  viewer.value = { id }
+  overlay.value = { kind: 'photo', id }
   scene?.setViewer(true, scene.projectPhoto(id) ? id : undefined)
 }
 
@@ -132,7 +205,7 @@ function navigatePhoto(step: number) {
 }
 
 async function closePhoto() {
-  viewer.value = undefined
+  overlay.value = undefined
   scene?.setViewer(false)
   await nextTick()
   if (restoreFocus?.isConnected && !restoreFocus.matches(':disabled')) {
@@ -216,12 +289,18 @@ async function importPhotos(files: File[]) {
 }
 
 async function edit() {
+  if (props.visitorOnly) return
+  cancelOpening()
+  player.pause(true)
+  configureMusic()
   mode.value = 'editor'
   await nextTick()
   editor.value?.focusHeading()
 }
 
 async function leaveEditor(next: 'scene' | 'preview') {
+  player.pause(true)
+  configureMusic()
   mode.value = next
   await nextTick()
   editButton.value?.focus({ preventScroll: true })
@@ -275,9 +354,11 @@ function scalePhotos(value: number) {
 }
 
 function resetAll() {
-  if (importing.value) return
+  if (importing.value || audioBusy.value) return
   replacePhotos(samplePhotos)
+  removeTrack()
   draft.value = defaultDraft()
+  configureMusic()
 }
 
 function resetPhotoSizes() {
@@ -289,6 +370,121 @@ function resetPhotoSizes() {
       items: memories.items.map((item) => ({ ...item, scale: 1 })),
     },
   }
+}
+
+function configureMusic() {
+  const settings = draft.value.music
+  const { track } = settings
+  const local = localTrack.value
+  const url =
+    track.kind === 'builtin'
+      ? builtinAudio(track.key)
+      : track.kind === 'stored'
+        ? props.resolveStoredAudio?.(track.key)
+        : local?.key === track.key
+          ? local.url
+          : undefined
+  player.configure(settings.enabled ? url : undefined, settings)
+}
+
+function patchMusic(patch: Partial<MusicSettings>) {
+  draft.value = {
+    ...draft.value,
+    music: normalizeMusic({ ...draft.value.music, ...patch }),
+  }
+  configureMusic()
+}
+
+async function importAudio(file: File) {
+  if (audioBusy.value) return
+  audioBusy.value = true
+  audioIssue.value = undefined
+  try {
+    const result = await audioResources.prepare(file)
+    if (destroyed) return
+    if (typeof result === 'string') {
+      audioIssue.value = result
+      return
+    }
+    const previous = localTrack.value
+    localTrack.value = result
+    patchMusic({ track: { kind: 'session', key: result.key } })
+    if (previous) audioResources.release(previous)
+  } finally {
+    audioBusy.value = false
+  }
+}
+
+function removeTrack() {
+  if (audioBusy.value) return
+  const previous = localTrack.value
+  localTrack.value = undefined
+  audioIssue.value = undefined
+  if (draft.value.music.track.kind === 'session')
+    patchMusic({ track: defaultMusic().track })
+  if (previous) audioResources.release(previous)
+}
+
+function resetMusic() {
+  removeTrack()
+  patchMusic(defaultMusic())
+  draft.value = { ...draft.value, opening: { motion: true } }
+}
+
+function cancelOpening() {
+  clearTimeout(openingTimer)
+  openingTimer = undefined
+}
+
+function startGift() {
+  cancelOpening()
+  player.pause(true)
+  configureMusic()
+  giftStage.value = nextGiftStage(giftStage.value, 'restart')
+  mode.value = 'gift'
+  scene?.setSealed(true)
+}
+
+function revealGift() {
+  if (mode.value !== 'gift' || giftStage.value !== 'opening') return
+  cancelOpening()
+  giftStage.value = nextGiftStage(giftStage.value, 'reveal')
+  scene?.setSealed(false)
+  scene?.replay(reduced.value)
+  if (!scene || reduced.value)
+    giftStage.value = nextGiftStage(giftStage.value, 'ready')
+  void nextTick(() => {
+    safeBand?.read()
+    if (available.value) surface.value?.focus({ preventScroll: true })
+    else albumButton.value?.focus({ preventScroll: true })
+  })
+}
+
+function openGift() {
+  if (mode.value !== 'gift' || giftStage.value !== 'sealed') return
+  giftStage.value = nextGiftStage(giftStage.value, 'open')
+  if (draft.value.music.enabled) void player.play()
+  if (reduced.value || !draft.value.opening.motion) revealGift()
+  else openingTimer = setTimeout(revealGift, 1050)
+}
+
+function replayScene() {
+  if (mode.value === 'gift') {
+    giftStage.value = nextGiftStage(giftStage.value, 'replay')
+    scene?.replay(reduced.value)
+    if (reduced.value) giftStage.value = nextGiftStage(giftStage.value, 'ready')
+  } else scene?.replay()
+}
+
+function readLetter() {
+  if (!canExplore.value || overlay.value) return
+  restoreFocus = document.activeElement as HTMLElement
+  overlay.value = { kind: 'letter' }
+  scene?.setViewer(true)
+}
+
+function closeLetter() {
+  if (overlay.value?.kind === 'letter') void closePhoto()
 }
 
 function toggleRotation() {
@@ -323,6 +519,12 @@ async function toggleFullscreen() {
 
 onMounted(() => {
   if (!surface.value) return
+  configureMusic()
+  document.addEventListener(
+    'visibilitychange',
+    () => player.visible(!document.hidden),
+    { signal: listeners.signal },
+  )
   const media = matchMedia('(prefers-reduced-motion: reduce)')
   reduced.value = media.matches
   rotating.value = !media.matches
@@ -335,9 +537,9 @@ onMounted(() => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || viewer.value) return
+      if (event.key !== 'Escape' || overlay.value) return
       if (mode.value === 'editor') void leaveEditor('scene')
-      else if (mode.value === 'preview') void edit()
+      else if (visitor.value && !props.visitorOnly) void edit()
       else expanded.value = false
     },
     { signal: listeners.signal },
@@ -348,6 +550,7 @@ onMounted(() => {
       reduced.value = event.matches
       scene?.setReducedMotion(event.matches)
       if (event.matches && rotating.value) toggleRotation()
+      if (event.matches && giftStage.value === 'opening') revealGift()
     },
     { signal: listeners.signal },
   )
@@ -365,8 +568,19 @@ onMounted(() => {
       },
       onFormationChange(value) {
         forming.value = value
+        if (!value && mode.value === 'gift')
+          giftStage.value = nextGiftStage(giftStage.value, 'ready')
       },
     })
+    scene.setSealed(gated.value)
+    if (heading.value && footer.value) {
+      safeBand = observeSafeBand(
+        surface.value,
+        heading.value,
+        footer.value,
+        scene.setSafeBand,
+      )
+    }
     available.value = true
     message.value = null
   } catch (error) {
@@ -378,7 +592,11 @@ onMounted(() => {
 onUnmounted(() => {
   destroyed = true
   listeners.abort()
+  cancelOpening()
+  safeBand?.dispose()
   scene?.dispose()
+  player.dispose()
+  audioResources.dispose()
   resources.dispose()
 })
 </script>
@@ -387,10 +605,18 @@ onUnmounted(() => {
   <main
     ref="shell"
     class="experience"
-    :class="{ expanded, 'is-editing': mode === 'editor' }"
+    :class="{
+      expanded,
+      'is-editing': mode === 'editor',
+      'is-visitor': visitor,
+    }"
     :style="ambientStyle"
   >
-    <div class="scene-pane" :inert="Boolean(currentPhoto)">
+    <div
+      class="scene-pane"
+      :class="{ 'is-sealed': gated }"
+      :inert="Boolean(overlay) || gated"
+    >
       <header class="masthead">
         <div class="brand" lang="en">
           <span class="brand-mark"
@@ -402,7 +628,7 @@ onUnmounted(() => {
       </header>
 
       <section class="scene-frame" aria-labelledby="scene-title">
-        <div class="scene-heading">
+        <div ref="heading" class="scene-heading">
           <h1
             v-if="draft.card.title.trim()"
             id="scene-title"
@@ -444,25 +670,7 @@ onUnmounted(() => {
         </p>
       </section>
 
-      <details v-if="mode === 'preview' && cardNote" class="scene-note">
-        <summary>{{ t('editor.card.note') }}</summary>
-        <section class="editor-card-preview">
-          <p v-if="draft.card.recipient.trim()" dir="auto">
-            {{ t('editor.card.to', { name: draft.card.recipient }) }}
-          </p>
-          <p v-if="draft.card.message.trim()" class="card-message" dir="auto">
-            {{ draft.card.message }}
-          </p>
-          <p
-            v-if="draft.card.signature.trim()"
-            class="card-signature"
-            dir="auto"
-          >
-            {{ draft.card.signature }}
-          </p>
-        </section>
-      </details>
-      <footer class="scene-footer">
+      <footer ref="footer" class="scene-footer">
         <div
           class="scene-entries"
           role="group"
@@ -474,14 +682,14 @@ onUnmounted(() => {
             class="editor-button"
             :aria-label="t('photos.album')"
             :title="t('photos.album')"
-            :disabled="!photos.length"
+            :disabled="!photos.length || !canExplore"
             @click="openPhoto(photos[0].id)"
           >
             <Images :size="16" aria-hidden="true" />
             <span>{{ t('photos.album') }}</span>
           </button>
           <button
-            v-if="mode !== 'editor'"
+            v-if="mode !== 'editor' && !visitorOnly"
             ref="editButton"
             type="button"
             class="editor-button"
@@ -490,9 +698,44 @@ onUnmounted(() => {
             @click="edit"
           >
             <Pencil :size="15" aria-hidden="true" />{{
-              t(mode === 'preview' ? 'editor.return' : 'editor.edit')
+              t(visitor ? 'editor.return' : 'editor.edit')
             }}
           </button>
+          <button
+            v-if="mode === 'scene'"
+            type="button"
+            class="editor-button"
+            @click="startGift"
+          >
+            <Gift :size="16" aria-hidden="true" />{{ t('gift.fullPreview') }}
+          </button>
+          <button
+            v-if="visitor && canExplore"
+            type="button"
+            class="editor-button"
+            @click="readLetter"
+          >
+            <Mail :size="16" aria-hidden="true" />{{ t('gift.letter.read') }}
+          </button>
+          <button
+            v-if="mode === 'gift'"
+            type="button"
+            class="editor-button editor-icon"
+            :title="t('gift.restart')"
+            :aria-label="t('gift.restart')"
+            @click="startGift"
+          >
+            <RotateCcw :size="15" aria-hidden="true" />
+          </button>
+        </div>
+        <div v-if="visitor && draft.music.enabled" class="visitor-audio">
+          <AudioControls
+            :state="playback"
+            volume-control
+            @toggle="player.toggle"
+            @mute="player.mute(!playback.muted)"
+            @volume="player.volume"
+          />
         </div>
         <SceneControls
           :rotating="rotating"
@@ -501,7 +744,7 @@ onUnmounted(() => {
           :fullscreen-supported="fullscreenSupported"
           :expanded="expanded"
           :available="available"
-          @replay="scene?.replay()"
+          @replay="replayScene"
           @rotation="toggleRotation"
           @reset="scene?.resetView()"
           @fullscreen="toggleFullscreen"
@@ -520,14 +763,26 @@ onUnmounted(() => {
       </footer>
     </div>
     <DraftEditor
+      v-if="!visitorOnly"
       v-show="mode === 'editor'"
       ref="editor"
-      :inert="Boolean(currentPhoto)"
+      :inert="Boolean(overlay)"
       :draft="draft"
       :photos="photos"
       :importing="importing"
       :issues="issues"
       :added="added"
+      :playback="playback"
+      :local-track="localTrack"
+      :audio-busy="audioBusy"
+      :audio-issue="audioIssue"
+      @music="patchMusic"
+      @audition="player.toggle"
+      @load-audio="importAudio"
+      @remove-audio="removeTrack"
+      @reset-music="resetMusic"
+      @motion="draft = { ...draft, opening: { motion: $event } }"
+      @gift="startGift"
       @close="leaveEditor('scene')"
       @preview="leaveEditor('preview')"
       @scene="patchScene"
@@ -545,6 +800,23 @@ onUnmounted(() => {
       @move="orderMemory"
       @photo-scale="scalePhotos"
       @reset-photo-sizes="resetPhotoSizes"
+    />
+    <Transition name="gift-fade">
+      <GiftOpening
+        v-if="gated"
+        :recipient="draft.card.recipient"
+        :opening="giftStage === 'opening'"
+        :can-edit="!visitorOnly"
+        @open="openGift"
+        @skip="revealGift"
+        @back="edit"
+      />
+    </Transition>
+    <WinterLetter
+      v-if="overlay?.kind === 'letter'"
+      :card="draft.card"
+      :reduced="reduced"
+      @close="closeLetter"
     />
     <PhotoViewer
       v-if="currentPhoto"

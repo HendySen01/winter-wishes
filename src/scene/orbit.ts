@@ -17,6 +17,7 @@ export function createOrbit(
   surface: HTMLElement,
   invalidate: () => void,
   selection: OrbitSelection,
+  fit?: (pitch: number) => { distance: number; focus: number },
 ) {
   const listeners = new AbortController()
   const pointers = new Map<number, { x: number; y: number }>()
@@ -215,14 +216,10 @@ export function createOrbit(
         yaw += auto * dt
       }
       zoom = motion ? MathUtils.damp(zoom, zoomTarget, 13, dt) : zoomTarget
-      // Reserve space for the overlays on short displays and for bough tips in portrait.
-      const shortViewport = MathUtils.clamp(
-        (700 - surface.clientHeight) * 0.0105,
-        0,
-        1.25,
-      )
-      const fit = Math.max(11.8, 7.25 / camera.aspect) + shortViewport
-      const distance = fit * zoom
+      const framing = fit?.(pitch)
+      focus.y = framing?.focus ?? 2.73
+      const distance =
+        (framing?.distance ?? Math.max(11.8, 7.25 / camera.aspect)) * zoom
       camera.position.set(
         0,
         focus.y + Math.sin(pitch) * distance,
