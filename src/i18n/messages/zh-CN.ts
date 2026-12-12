@@ -180,7 +180,7 @@ export default {
     skip: '跳过开启动画',
     restart: '重新体验礼物',
     opening: '礼物开场',
-    animate: '播放信封开启动画',
+    animate: '播放礼物开启动画',
     quickPreview: '场景预览',
     fullPreview: '完整礼物',
     letter: {

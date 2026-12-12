@@ -5,11 +5,14 @@ import { qualityPolicies } from '../scene/config'
 import { formationAt } from '../scene/formation'
 
 describe('versioned art templates', () => {
-  it('offers Stardust only and keeps production budgets separate from the draft', () => {
+  it('offers both finished templates and keeps production budgets separate from the draft', () => {
     const available = Object.values(templates).filter(
       (item) => item.status === 'available',
     )
-    expect(available.map(({ id }) => id)).toEqual(['stardust'])
+    expect(available.map(({ id }) => id)).toEqual([
+      'stardust',
+      'heart-of-light',
+    ])
     expect(stardust.defaults.theme).toBe('rose')
     expect(Object.keys(qualityPolicies[stardust.quality])).toEqual([
       'ultra',
@@ -33,7 +36,7 @@ describe('versioned art templates', () => {
       normalizeArt({ id: 'stardust', version: 55, composition: 'invalid' }),
     ).toEqual(known)
     expect(normalizeArt({ id: '__proto__', version: 1 })).toEqual(known)
-    expect(selectTemplate(stable, 'heart-of-light')).toBe(stable)
+    expect(selectTemplate(stable, 'crystal')).toBe(stable)
   })
 
   it('preserves authored data and makes resetting template defaults explicit', () => {

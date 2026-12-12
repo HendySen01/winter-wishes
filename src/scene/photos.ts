@@ -24,6 +24,7 @@ const slots = [2.17, 1.04, 3.23, 1.57, 2.72, 0.81, 3.55, 1.9]
 export function layoutPhotos(
   input: readonly Photo[],
   ornaments: readonly Vector3[] = [],
+  radius = canopyRadius,
 ) {
   const photos = [...input].sort(
     (a, b) =>
@@ -49,7 +50,7 @@ export function layoutPhotos(
     const height = scale / Math.sqrt(ratio) + 0.075
     const idealHeight = photo.mount?.height ?? slots[index % slots.length]
     const idealAngle = photo.mount?.angle ?? 1.54 + index * goldenAngle
-    const radiusAt = (y: number) => canopyRadius(y - height * 0.34) + 0.14
+    const radiusAt = (y: number) => radius(y - height * 0.34) + 0.14
     const positionAt = (y: number, angle: number) =>
       new Vector3(
         Math.cos(angle) * radiusAt(y),

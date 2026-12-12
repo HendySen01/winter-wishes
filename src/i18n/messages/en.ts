@@ -181,7 +181,7 @@ export default {
     skip: 'Skip opening animation',
     restart: 'Experience the gift again',
     opening: 'Gift opening',
-    animate: 'Animate the envelope',
+    animate: 'Animate the gift opening',
     quickPreview: 'Scene preview',
     fullPreview: 'Full gift',
     letter: {

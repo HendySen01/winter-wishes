@@ -1,5 +1,4 @@
 import { Group, Matrix4, Mesh, Points, Vector3 } from 'three'
-import type { AvailableTemplate } from '../art/templates'
 import type { SceneSettings } from '../draft/model'
 import type { SceneQuality } from './config'
 import { createAppearance } from './appearance'
@@ -14,7 +13,7 @@ const toppers = { 'open-star': createStar }
 export function createStardust(
   quality: SceneQuality,
   settings: SceneSettings,
-  topper: AvailableTemplate['topper'],
+  topper: 'open-star',
 ): TreeRenderer {
   const root = new Group()
   const environment = new Group()

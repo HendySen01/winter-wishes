@@ -6,6 +6,7 @@ import type { Ring } from './framing'
 import type { layoutPhotos } from './photos'
 
 export interface TreeRenderer {
+  launch?(x: number, y: number): void
   root: Group
   environment: Group
   rings: readonly Ring[]

@@ -13,15 +13,17 @@ import type { Photo } from '../memories/model'
 
 import type { AvailableTemplate } from '../art/templates'
 
-const renderers = { stardust: createStardust }
+import { createHeartOfLight } from './heartOfLight'
 
+export interface SceneSnapshot {
+  view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
+  origin?: [number, number]
+  elapsed: number
+}
 interface SceneOptions {
   template: AvailableTemplate
   quality: QualityPreference
-  snapshot?: {
-    view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
-    elapsed: number
-  }
+  snapshot?: SceneSnapshot
   reducedMotion: boolean
   autoRotate: boolean
   settings: SceneSettings
@@ -85,11 +87,20 @@ export function createWinterScene(
 
   const scene = new Scene()
   const camera = new PerspectiveCamera(38, 1, 0.12, 80)
-  const tree = renderers[options.template.renderer](
-    quality,
-    options.settings,
-    options.template.topper,
-  )
+  const tree =
+    options.template.renderer === 'heart-of-light'
+      ? createHeartOfLight(
+          qualityPolicies[options.template.quality][tier],
+          options.settings,
+          options.template.topper,
+        )
+      : createStardust(
+          qualityPolicies[options.template.quality][tier],
+          options.settings,
+          options.template.topper,
+        )
+  let launchPoint = options.snapshot?.origin
+  if (launchPoint) tree.launch?.(...launchPoint)
   const photos = createPhotoAnchors(
     tree.layoutPhotos,
     requestFrame,
@@ -349,7 +360,7 @@ export function createWinterScene(
   return {
     tier,
     snapshot() {
-      return { view: orbit.snapshot(), elapsed }
+      return { view: orbit.snapshot(), origin: launchPoint, elapsed }
     },
     setSafeBand(value: SafeBand) {
       if (
@@ -396,7 +407,19 @@ export function createWinterScene(
           tree.blockers(),
         )
     },
-    replay(immediate = false) {
+    replay(immediate = false, origin?: DOMRect) {
+      if (tree.launch) {
+        const rect = surface.getBoundingClientRect()
+        launchPoint = [
+          origin
+            ? (2 * (origin.x + origin.width / 2 - rect.x)) / rect.width - 1
+            : 0,
+          origin
+            ? 1 - (2 * (origin.y + origin.height / 2 - rect.y)) / rect.height
+            : -0.48,
+        ]
+        tree.launch(...launchPoint)
+      }
       elapsed = immediate ? formationDuration : 0
       setForming(!immediate)
       requestFrame()

@@ -26,7 +26,7 @@ const palette = colors.map((hex) => new Color(hex).convertLinearToSRGB())
 
 export function createParticles(
   kind: 'tree' | 'snow' | 'dust' | 'ribbon',
-  quality: SceneQuality,
+  quality: Pick<SceneQuality, 'needles' | 'snow' | 'dust' | 'ribbon'>,
 ) {
   const settings = {
     tree: { count: quality.needles, mode: 0, seed: 1201 },

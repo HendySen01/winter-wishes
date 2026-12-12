@@ -46,7 +46,7 @@ import type { Photo } from './memories/model'
 import { createLocalPhotoResources } from './memories/resources'
 import type { ImportIssue } from './memories/resources'
 import { useLocalizedDocument } from './i18n'
-import type { WinterScene } from './scene/winterScene'
+import type { WinterScene, SceneSnapshot } from './scene/winterScene'
 import {
   cardText,
   constrainRange,
@@ -102,7 +102,7 @@ const { t } = useI18n({ useScope: 'global' })
 useLocalizedDocument()
 const listeners = new AbortController()
 let scene: WinterScene | undefined
-let snapshot: ReturnType<WinterScene['snapshot']> | undefined
+let snapshot: SceneSnapshot | undefined
 let renderRequest = 0
 const editor = ref<InstanceType<typeof DraftEditor>>()
 const albumButton = ref<HTMLButtonElement>()
@@ -369,11 +369,14 @@ function changeComposition(value: Composition) {
 function changeTemplate(id: TemplateId) {
   const previous = template.value
   draft.value = selectTemplate(draft.value, id)
-  if (template.value !== previous && !fallback.value) void startScene()
+  if (template.value === previous) return
+  stopScene()
+  snapshot = { elapsed: template.value.timeline.formation.duration }
+  if (!fallback.value) void startScene()
 }
 
 function applyTheme(theme: ThemeId) {
-  patchScene(setTheme(draft.value.scene, theme))
+  patchScene(setTheme(draft.value.scene, theme, draft.value.art))
 }
 
 function patchCard(field: CardField, value: string) {
@@ -516,15 +519,24 @@ function playFallback() {
   finishFormation()
 }
 
-function revealGift() {
+function revealGift(skip = false) {
   if (mode.value !== 'gift' || giftStage.value !== 'opening') return
   cancelOpening()
   giftStage.value = nextGiftStage(giftStage.value, 'reveal')
   scene?.setSealed(false)
-  scene?.replay(reduced.value)
-  if (!scene && snapshot) snapshot.elapsed = 0
+  const immediate = skip || reduced.value
+  scene?.replay(
+    immediate,
+    draft.value.opening.motion
+      ? shell.value?.querySelector('.box-light')?.getBoundingClientRect()
+      : undefined,
+  )
+  if (!scene)
+    snapshot = {
+      elapsed: immediate ? template.value.timeline.formation.duration : 0,
+    }
   if (fallback.value) playFallback()
-  else if (reduced.value) finishFormation()
+  else if (immediate) finishFormation()
   void nextTick(() => {
     safeBand?.read()
     if (fallback.value && !albumButton.value?.disabled)
@@ -539,6 +551,12 @@ function openGift() {
   if (draft.value.music.enabled) void player.play()
   if (reduced.value || !draft.value.opening.motion) revealGift()
   else openingTimer = setTimeout(revealGift, template.value.timeline.openingMs)
+}
+
+function skipFormation() {
+  scene?.replay(true)
+  if (!scene) snapshot = { elapsed: template.value.timeline.formation.duration }
+  finishFormation()
 }
 
 function replayScene() {
@@ -790,7 +808,14 @@ onUnmounted(() => {
       </header>
 
       <section class="scene-frame" aria-labelledby="scene-title">
-        <div ref="heading" class="scene-heading">
+        <div
+          ref="heading"
+          class="scene-heading"
+          :class="{
+            'awaiting-light':
+              template.timeline.opening === 'box' && !canExplore,
+          }"
+        >
           <h1
             v-if="draft.card.title.trim()"
             id="scene-title"
@@ -852,11 +877,8 @@ onUnmounted(() => {
           :aria-describedby="available ? 'scene-help' : undefined"
         >
           <FallbackTree
-            v-if="
-              fallback &&
-              !gated &&
-              template.fallback === 'stardust-illustration'
-            "
+            v-if="fallback && !gated"
+            :heart="template.fallback === 'heart-illustration'"
             :key="fallbackReveal"
             :band="sceneBand"
             :settings="draft.scene"
@@ -925,6 +947,14 @@ onUnmounted(() => {
             @click="startGift"
           >
             <Gift :size="16" aria-hidden="true" />{{ t('gift.fullPreview') }}
+          </button>
+          <button
+            v-if="forming && !gated && template.timeline.opening === 'box'"
+            type="button"
+            class="editor-button skip-formation"
+            @click="skipFormation"
+          >
+            {{ t('gift.skip') }}
           </button>
           <button
             v-if="visitor && canExplore && !cinemaSplit"
@@ -1067,11 +1097,12 @@ onUnmounted(() => {
     <Transition name="gift-fade">
       <GiftOpening
         v-if="gated"
+        :box="template.timeline.opening === 'box'"
         :recipient="draft.card.recipient"
         :opening="giftStage === 'opening'"
         :can-edit="!visitorOnly"
         @open="openGift"
-        @skip="revealGift"
+        @skip="revealGift(template.timeline.opening === 'box')"
         @back="edit"
       />
     </Transition>

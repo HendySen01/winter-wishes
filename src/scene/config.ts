@@ -42,7 +42,46 @@ export type SceneQuality = Record<
   keyof (typeof qualityProfiles)[Quality],
   number
 >
-export const qualityPolicies = { 'adaptive-particles': qualityProfiles }
+export const heartProfiles = {
+  ultra: {
+    needles: 32500,
+    snow: 290,
+    dust: 2450,
+    ribbon: 4700,
+    heart: 2200,
+    trail: 1500,
+    pixelRatio: 1.6,
+    pixelBudget: 2350000,
+    textureEdge: 256,
+  },
+  standard: {
+    needles: 18400,
+    snow: 155,
+    dust: 1250,
+    ribbon: 2700,
+    heart: 1280,
+    trail: 840,
+    pixelRatio: 1.35,
+    pixelBudget: 780000,
+    textureEdge: 192,
+  },
+  lite: {
+    needles: 8900,
+    snow: 55,
+    dust: 460,
+    ribbon: 1280,
+    heart: 620,
+    trail: 360,
+    pixelRatio: 1,
+    pixelBudget: 400000,
+    textureEdge: 128,
+  },
+} as const
+export type HeartQuality = (typeof heartProfiles)[Quality]
+export const qualityPolicies = {
+  'adaptive-particles': qualityProfiles,
+  'heart-particles': heartProfiles,
+}
 
 export function smoothStep(start: number, end: number, value: number) {
   const t = Math.max(0, Math.min(1, (value - start) / (end - start)))

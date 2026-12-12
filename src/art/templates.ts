@@ -26,24 +26,48 @@ export interface FormationTimeline {
   pickAt: number
 }
 
-export interface AvailableTemplate extends TemplateIdentity {
-  status: 'available'
-  renderer: 'stardust'
-  topper: 'open-star'
-  preview: string
-  defaults: Omit<SceneSettings, 'treePrimary' | 'treeSecondary' | 'ribbonColor'>
-  customizes: readonly ['palette', 'tree', 'ribbon', 'environment', 'rotation']
-  compositions: readonly Composition[]
-  defaultComposition: Composition
-  cinema: { minWidth: number; minAspect: number }
-  timeline: {
-    opening: 'envelope'
-    openingMs: number
-    formation: FormationTimeline
+type Rendering =
+  | {
+      renderer: 'stardust'
+      topper: 'open-star'
+      quality: 'adaptive-particles'
+      fallback: 'stardust-illustration'
+    }
+  | {
+      renderer: 'heart-of-light'
+      topper: 'heart'
+      quality: 'heart-particles'
+      fallback: 'heart-illustration'
+    }
+
+export type AvailableTemplate = TemplateIdentity &
+  Rendering & {
+    status: 'available'
+    palette?: Pick<
+      SceneSettings,
+      'treePrimary' | 'treeSecondary' | 'ribbonColor'
+    >
+    preview: string
+    defaults: Omit<
+      SceneSettings,
+      'treePrimary' | 'treeSecondary' | 'ribbonColor'
+    >
+    customizes: readonly [
+      'palette',
+      'tree',
+      'ribbon',
+      'environment',
+      'rotation',
+    ]
+    compositions: readonly Composition[]
+    defaultComposition: Composition
+    cinema: { minWidth: number; minAspect: number }
+    timeline: {
+      opening: 'envelope' | 'box'
+      openingMs: number
+      formation: FormationTimeline
+    }
   }
-  quality: 'adaptive-particles'
-  fallback: 'stardust-illustration'
-}
 
 type Template = AvailableTemplate | (TemplateIdentity & { status: 'planned' })
 
@@ -97,18 +121,53 @@ export const stardust = {
   fallback: 'stardust-illustration',
 } as const satisfies AvailableTemplate
 
-export const templates: Readonly<Record<TemplateId, Template>> = {
-  stardust,
-  'heart-of-light': {
-    id: 'heart-of-light',
-    version: 1,
-    status: 'planned',
-    name: { en: 'Heart of Light', 'zh-CN': '心动之光' },
-    description: {
-      en: 'A pink and pearl-white display with a particle heart.',
-      'zh-CN': '粉白流光与粒子爱心。',
+export const heartOfLight = {
+  id: 'heart-of-light',
+  version: 1,
+  status: 'available',
+  name: { en: 'Heart of Light', 'zh-CN': '心动之光' },
+  description: {
+    en: 'A gift opens into a spiral of rose light. Feathered branches bloom beneath a beating heart.',
+    'zh-CN': '礼盒里飞出一束玫瑰色的光，枝梢层层舒展，树顶亮起一颗跳动的心。',
+  },
+  preview: '/templates/heart-of-light.webp',
+  renderer: 'heart-of-light',
+  topper: 'heart',
+  palette: {
+    treePrimary: '#ff629c',
+    treeSecondary: '#fff1e4',
+    ribbonColor: '#ffadc8',
+  },
+  defaults: {
+    ...stardust.defaults,
+    rotationSpeed: 0.105,
+    snowSpeed: 0.65,
+    snowOpacity: 0.75,
+  },
+  customizes: stardust.customizes,
+  compositions,
+  defaultComposition: 'cinema',
+  cinema: stardust.cinema,
+  timeline: {
+    opening: 'box',
+    openingMs: 1600,
+    formation: {
+      duration: 9.2,
+      ribbon: [5.65, 7.75],
+      ornaments: [6.5, 7.6],
+      photos: [7.72, 0.82, 0.6],
+      topper: [6.95, 7.95],
+      rotationStart: 8,
+      pickAt: 9.2,
     },
   },
+  quality: 'heart-particles',
+  fallback: 'heart-illustration',
+} as const satisfies AvailableTemplate
+
+export const templates: Readonly<Record<TemplateId, Template>> = {
+  stardust,
+  'heart-of-light': heartOfLight,
   crystal: {
     id: 'crystal',
     version: 1,
@@ -127,7 +186,10 @@ export function availableTemplate(id: unknown) {
   if (template.status === 'available') return template
 }
 
-export function resolveTemplate(art: { id?: unknown; version?: unknown }) {
+export function resolveTemplate(art: {
+  id?: unknown
+  version?: unknown
+}): AvailableTemplate {
   const template = availableTemplate(art.id)
   return template && template.version === art.version ? template : stardust
 }

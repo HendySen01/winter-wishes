@@ -6,7 +6,6 @@ import {
   availableTemplate,
   normalizeArt,
   resolveTemplate,
-  stardust,
 } from '../art/templates'
 import type { ArtSettings, TemplateId } from '../art/templates'
 
@@ -123,9 +122,13 @@ export function defaultScene(
   theme?: ThemeId,
   art?: ArtSettings,
 ): SceneSettings {
-  const defaults = (art ? resolveTemplate(art) : stardust).defaults
+  const template = resolveTemplate(art ?? {})
+  const defaults = template.defaults
   theme ??= defaults.theme
-  const { treePrimary, treeSecondary, ribbonColor } = themes[theme]
+  const { treePrimary, treeSecondary, ribbonColor } =
+    theme === defaults.theme && template.palette
+      ? template.palette
+      : themes[theme]
   return {
     ...defaults,
     theme,
@@ -135,8 +138,12 @@ export function defaultScene(
   }
 }
 
-export function setTheme(scene: SceneSettings, theme: ThemeId): SceneSettings {
-  const { treePrimary, treeSecondary, ribbonColor } = themes[theme]
+export function setTheme(
+  scene: SceneSettings,
+  theme: ThemeId,
+  art?: ArtSettings,
+): SceneSettings {
+  const { treePrimary, treeSecondary, ribbonColor } = defaultScene(theme, art)
   return { ...scene, theme, treePrimary, treeSecondary, ribbonColor }
 }
 
@@ -231,10 +238,23 @@ export function selectTemplate(
     version: template.version,
     composition: draft.art.composition,
   })
-  const scene =
-    policy === 'defaults'
-      ? defaultScene(undefined, art)
-      : normalizeScene(draft.scene, art)
+  const scene = defaultScene(undefined, art)
+  if (policy === 'preserve') {
+    const prior = defaultScene(undefined, draft.art)
+    const overrides = Object.fromEntries(
+      Object.entries(draft.scene).filter(
+        ([key, value]) =>
+          value !== prior[key as keyof SceneSettings] ||
+          (draft.scene.theme !== prior.theme &&
+            colors.includes(key as SceneColor)),
+      ),
+    )
+    return {
+      ...draft,
+      art,
+      scene: normalizeScene({ ...scene, ...overrides }, art),
+    }
+  }
   return { ...draft, art, scene }
 }
 

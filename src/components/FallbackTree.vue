@@ -5,6 +5,7 @@ import type { SceneSettings } from '../draft/model'
 import type { SafeBand } from '../scene/framing'
 
 const props = defineProps<{
+  heart: boolean
   band?: SafeBand
   settings: SceneSettings
   reduced: boolean
@@ -45,7 +46,39 @@ const position = computed(
         :fill="settings.treeSecondary"
         opacity=".55"
       />
-      <g :fill="settings.treePrimary">
+      <g v-if="heart" :fill="settings.treePrimary">
+        <g
+          v-for="i in 9"
+          :key="i"
+          :transform="
+            'translate(140 ' +
+            (33 + i * 25) +
+            ') scale(' +
+            (0.11 + i * 0.101) +
+            ' .74)'
+          "
+        >
+          <path
+            d="M0 -36 Q-38 24 -105 35 Q-92 44 -70 42 L-81 49 Q-36 51 0 31 Q36 51 81 49 L70 42 Q92 44 105 35 Q38 24 0 -36"
+            :opacity="0.25 + i * 0.05"
+          />
+          <path
+            d="M-98 37 Q-45 39 0 9 Q45 39 98 37"
+            fill="none"
+            :stroke="settings.treeSecondary"
+            opacity=".62"
+          />
+          <circle
+            v-for="j in 17"
+            :key="j"
+            :cx="(j - 9) * 10"
+            :cy="Math.abs(j - 9) * 4 + 10 * Math.sin(j * i)"
+            :r="j % 4 === 0 ? 2.6 : 1.2"
+            :fill="settings.treeSecondary"
+          />
+        </g>
+      </g>
+      <g v-else :fill="settings.treePrimary">
         <path
           d="M140 47C120 92 95 119 67 140q73 27 146 0c-28-21-53-48-73-93Z"
           opacity=".45"
@@ -80,6 +113,14 @@ const position = computed(
         <circle cx="81" cy="266" r="5" />
       </g>
       <path
+        v-if="heart"
+        d="M140 56 C127 45 108 30 119 19 Q129 9 140 22 Q151 9 161 19 C172 30 153 45 140 56"
+        :stroke="settings.treeSecondary"
+        :fill="settings.treePrimary"
+        style="filter: drop-shadow(0 0 6px #ff89ae)"
+      />
+      <path
+        v-else
         d="m140 13 6 14 16 1-12 10 4 16-14-8-14 8 4-16-12-10 16-1Z"
         :fill="themes[settings.theme].star"
       />
