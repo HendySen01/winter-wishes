@@ -78,7 +78,41 @@ export const heartProfiles = {
   },
 } as const
 export type HeartQuality = (typeof heartProfiles)[Quality]
+export const crystalProfiles = {
+  ultra: {
+    needles: 2460,
+    snow: 210,
+    dust: 1650,
+    ribbon: 1800,
+    glints: 180,
+    pixelRatio: 1.6,
+    pixelBudget: 2200000,
+    textureEdge: 256,
+  },
+  standard: {
+    needles: 1530,
+    snow: 125,
+    dust: 980,
+    ribbon: 1050,
+    glints: 105,
+    pixelRatio: 1.35,
+    pixelBudget: 960000,
+    textureEdge: 192,
+  },
+  lite: {
+    needles: 790,
+    snow: 52,
+    dust: 360,
+    ribbon: 560,
+    glints: 55,
+    pixelRatio: 1,
+    pixelBudget: 490000,
+    textureEdge: 128,
+  },
+} as const
+export type CrystalQuality = (typeof crystalProfiles)[Quality]
 export const qualityPolicies = {
+  'faceted-ice': crystalProfiles,
   'adaptive-particles': qualityProfiles,
   'heart-particles': heartProfiles,
 }

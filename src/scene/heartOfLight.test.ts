@@ -67,6 +67,31 @@ describe('Heart of Light v1', () => {
       expect(lite[key]).toBeGreaterThan(0)
     }
   })
+  it('keeps the volumetric heart readable through full turns in either direction', () => {
+    const camera = new PerspectiveCamera()
+    for (const profile of Object.values(heartProfiles)) {
+      const tree = createHeartOfLight(profile, initial, heartOfLight.topper)
+      const heart = tree.root.getObjectByName('heart') as Points
+      let previous = 0
+      for (let step = 0; step <= 144; step++) {
+        const yaw = ((step - 72) * Math.PI) / 36
+        tree.update({
+          yaw,
+          camera,
+          time: 0,
+          reduced: true,
+          dt: 0,
+          phases: formationAt(10, heartOfLight.timeline.formation),
+        })
+        const angle = tree.root.rotation.y + heart.rotation.y
+        expect(Math.abs(angle)).toBeLessThan(0.55)
+        expect(Math.abs(angle - previous)).toBeLessThan(0.05)
+        if (step === 18) expect(Math.abs(angle)).toBeGreaterThan(0.5)
+        previous = angle
+      }
+      tree.dispose()
+    }
+  })
   it.each([0, 1, 6, 20])(
     'fits %i mounts below the heart and outside the fans',
     (count) => {

@@ -94,6 +94,7 @@ const fullscreenLabel = computed(() => {
       type="button"
       :disabled="!available"
       :title="t('controls.reset')"
+      :aria-label="t('controls.reset')"
       @click="$emit('reset')"
     >
       <Scan :size="16" aria-hidden="true" />

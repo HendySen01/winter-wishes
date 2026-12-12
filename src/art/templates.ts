@@ -28,6 +28,12 @@ export interface FormationTimeline {
 
 type Rendering =
   | {
+      renderer: 'crystal'
+      topper: 'snowflake'
+      quality: 'faceted-ice'
+      fallback: 'crystal-illustration'
+    }
+  | {
       renderer: 'stardust'
       topper: 'open-star'
       quality: 'adaptive-particles'
@@ -165,19 +171,55 @@ export const heartOfLight = {
   fallback: 'heart-illustration',
 } as const satisfies AvailableTemplate
 
+export const crystal = {
+  id: 'crystal',
+  version: 1,
+  status: 'available',
+  name: { en: 'Crystal', 'zh-CN': '冰晶之梦' },
+  description: {
+    en: 'Rose quartz branches grow, drift apart and gather again beneath a snowflake.',
+    'zh-CN': '粉晶枝梢层层凝结，碎成一场雪，又在雪花下重聚。',
+  },
+  preview: '/templates/crystal.webp',
+  renderer: 'crystal',
+  topper: 'snowflake',
+  quality: 'faceted-ice',
+  fallback: 'crystal-illustration',
+  palette: {
+    treePrimary: '#ff94bd',
+    treeSecondary: '#eaf9ff',
+    ribbonColor: '#ffd1e7',
+  },
+  defaults: {
+    ...stardust.defaults,
+    rotationSpeed: 0.085,
+    snowSpeed: 0.45,
+    snowOpacity: 0.65,
+    dustBrightness: 0.75,
+  },
+  customizes: stardust.customizes,
+  compositions,
+  defaultComposition: 'cinema',
+  cinema: stardust.cinema,
+  timeline: {
+    opening: 'box',
+    openingMs: 1600,
+    formation: {
+      duration: 10.8,
+      ribbon: [8.4, 10.25],
+      ornaments: [0.1, 1.2],
+      photos: [9.15, 0.9, 0.68],
+      topper: [8.65, 9.7],
+      rotationStart: 9.2,
+      pickAt: 10.8,
+    },
+  },
+} as const satisfies AvailableTemplate
+
 export const templates: Readonly<Record<TemplateId, Template>> = {
   stardust,
   'heart-of-light': heartOfLight,
-  crystal: {
-    id: 'crystal',
-    version: 1,
-    status: 'planned',
-    name: { en: 'Crystal', 'zh-CN': '冰晶之梦' },
-    description: {
-      en: 'A tree of ice crystals and glinting branches.',
-      'zh-CN': '立体冰晶与闪亮的枝梢。',
-    },
-  },
+  crystal,
 }
 
 export function availableTemplate(id: unknown) {

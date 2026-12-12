@@ -77,7 +77,7 @@ const sections: {
         item.description[locale === 'zh-CN' ? 'zh-CN' : 'en']
       }}</span>
     </label>
-    <p class="template-planning">
+    <p v-if="planning.length" class="template-planning">
       {{
         t('art.planned', {
           names: planning

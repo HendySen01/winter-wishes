@@ -3,9 +3,10 @@ import { computed } from 'vue'
 import { themes } from '../draft/model'
 import type { SceneSettings } from '../draft/model'
 import type { SafeBand } from '../scene/framing'
+import type { AvailableTemplate } from '../art/templates'
 
 const props = defineProps<{
-  heart: boolean
+  variant: AvailableTemplate['fallback']
   band?: SafeBand
   settings: SceneSettings
   reduced: boolean
@@ -46,7 +47,34 @@ const position = computed(
         :fill="settings.treeSecondary"
         opacity=".55"
       />
-      <g v-if="heart" :fill="settings.treePrimary">
+      <g v-if="variant === 'crystal-illustration'" :fill="settings.treePrimary">
+        <g
+          v-for="i in 11"
+          :key="i"
+          :transform="`translate(140 ${31 + i * 22}) scale(${0.26 + 0.072 * i} .83)`"
+        >
+          <g
+            v-for="j in 15"
+            :key="j"
+            :transform="`rotate(${(j - 8) * 10 + Math.sin(i * j) * 4}) scale(${0.75 + 0.15 * Math.cos(i * j)} ${0.84 + 0.14 * Math.sin(i + j)})`"
+          >
+            <path
+              d="M0 -16L-11 26 -6 57 0 109 10 45 8 19Z"
+              :opacity="0.42 + 0.22 * Math.sin(i * j)"
+            />
+            <path
+              d="M0 -16L-11 26 3 48 0 109 10 45Z"
+              :fill="settings.treeSecondary"
+              opacity=".68"
+            />
+            <path d="M-11 26L3 48 0 109Z" fill="#837fce" opacity=".58" />
+          </g>
+        </g>
+      </g>
+      <g
+        v-else-if="variant === 'heart-illustration'"
+        :fill="settings.treePrimary"
+      >
         <g
           v-for="i in 9"
           :key="i"
@@ -112,8 +140,20 @@ const position = computed(
         <circle cx="211" cy="272" r="5" />
         <circle cx="81" cy="266" r="5" />
       </g>
+      <g
+        v-if="variant === 'crystal-illustration'"
+        transform="translate(140 34)"
+        :fill="settings.treeSecondary"
+      >
+        <path
+          v-for="i in 6"
+          :key="i"
+          :transform="`rotate(${60 * i})`"
+          d="M0 0 -2 -9 -8 -16 -2 -13 0 -24 2 -13 8 -16 2 -9Z"
+        />
+      </g>
       <path
-        v-if="heart"
+        v-else-if="variant === 'heart-illustration'"
         d="M140 56 C127 45 108 30 119 19 Q129 9 140 22 Q151 9 161 19 C172 30 153 45 140 56"
         :stroke="settings.treeSecondary"
         :fill="settings.treePrimary"

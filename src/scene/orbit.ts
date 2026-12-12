@@ -218,7 +218,10 @@ export function createOrbit(
         pitch = clamp(pitch + pitchVelocity * dt, minPitch, maxPitch)
         yawVelocity = MathUtils.damp(yawVelocity, 0, 5.8, dt)
         pitchVelocity = MathUtils.damp(pitchVelocity, 0, 7.3, dt)
-        autoSpeed = MathUtils.damp(autoSpeed, idle > 0.7 ? auto : 0, 3.1, dt)
+        autoSpeed =
+          auto === 0
+            ? 0
+            : MathUtils.damp(autoSpeed, idle > 0.7 ? auto : 0, 3.1, dt)
         yaw += autoSpeed * dt
       } else if (!held && !pointers.size && !motion) {
         // Reduced-motion users can still explicitly enable automatic rotation.

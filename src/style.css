@@ -1839,12 +1839,10 @@ body {
     --heading-top: max(75px, calc(env(safe-area-inset-top) + 58px));
   }
 
-  .scene-heading .custom-title {
+  .experience .scene-heading .custom-title {
     font-size: clamp(19px, 6.8vw, 25px);
     line-height: 1.11;
-  }
-  .scene-heading .title-link {
-    -webkit-line-clamp: 3;
+    letter-spacing: 0.01em;
   }
 
   .is-editing .scene-heading {
@@ -1853,10 +1851,6 @@ body {
 
   .is-editing .scene-heading .custom-title {
     font-size: 19px;
-  }
-
-  .is-editing .title-link {
-    -webkit-line-clamp: 2;
   }
 
   .is-editing .scene-entries {
@@ -1937,7 +1931,7 @@ body {
     -webkit-line-clamp: 1;
   }
 
-  .is-visitor .scene-footer {
+  .experience .scene-footer {
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1946,22 +1940,41 @@ body {
     gap: 5px;
   }
 
-  .is-visitor .scene-controls-inline,
-  .is-visitor .scene-help {
-    display: none;
-  }
-
-  .is-visitor .scene-entries > button[aria-controls='draft-editor'] span {
-    display: none;
-  }
-
   .is-visitor .scene-entries > .editor-button {
     padding-inline: 7px;
     min-height: 42px;
   }
+}
 
-  .is-visitor .scene-settings-panel .scene-controls-compact {
+/* Keep the scene actions in Settings when the second toolbar costs a row. */
+@media (max-width: 420px) and (max-height: 700px),
+  (orientation: landscape) and (max-height: 490px) {
+  .experience .scene-controls-inline,
+  .experience .scene-help {
+    display: none;
+  }
+
+  .scene-entries > button[aria-controls='draft-editor'] span,
+  .scene-entries > button:first-child span {
+    display: none;
+  }
+
+  .experience .scene-entries > .editor-button {
+    min-width: 40px;
+    min-height: 40px;
+    padding-inline: 5px;
+  }
+
+  .scene-settings-panel .scene-controls-compact.controls {
     display: flex;
+  }
+}
+
+@media (min-width: 590px) and (max-height: 490px) {
+  .experience:not(.cinema-split, .is-editing) .scene-heading {
+    top: max(15px, env(safe-area-inset-top));
+    left: max(128px, calc(env(safe-area-inset-left) + 60px));
+    right: max(128px, calc(env(safe-area-inset-right) + 106px));
   }
 }
 .scene-heading.awaiting-light {

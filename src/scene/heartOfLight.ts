@@ -130,6 +130,10 @@ export function createHeartOfLight(
       const elapsed = phases.tree * heartOfLight.timeline.formation.duration
       root.scale.setScalar(settings.treeScale)
       root.rotation.y = yaw
+      // Let the volumetric pendant swivel without turning its rim edge-on.
+      const swing = Math.sin(yaw)
+      heart.points.rotation.y = 0.54 * swing - yaw
+      heart.uniforms.brightness.value = 1 - 0.12 * swing * swing
       shared.clockTime.value = time
       shared.elapsed.value = elapsed
       shared.pulse.value = reduced

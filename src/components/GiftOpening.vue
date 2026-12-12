@@ -106,6 +106,17 @@ watch(
   position: relative;
   perspective: 6em;
 }
+.ice-gate {
+  background: radial-gradient(
+    ellipse at 50% 60%,
+    #342239,
+    #120f21 44%,
+    #07070f 80%
+  );
+}
+.ice-gate .box-stage {
+  filter: hue-rotate(-36deg) saturate(0.57) brightness(1.24);
+}
 .parcel,
 .parcel span {
   position: absolute;

@@ -33,6 +33,14 @@ function setup() {
 }
 
 describe('photo and orbit gestures', () => {
+  it('stops automatic rotation at the displayed angle when paused', () => {
+    const { orbit } = setup()
+    const camera = new PerspectiveCamera()
+    const yaw = orbit.update(camera, 1, 0.65, true)
+    expect(orbit.update(camera, 0.016, 0, true)).toBe(yaw)
+    expect(orbit.update(camera, 1, 0, true)).toBe(yaw)
+    orbit.dispose()
+  })
   it('opens only for a single tap on the same photo', () => {
     const { surface, orbit, open } = setup()
     surface.pointer('pointerdown', 120, 120)

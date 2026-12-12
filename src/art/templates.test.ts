@@ -5,13 +5,14 @@ import { qualityPolicies } from '../scene/config'
 import { formationAt } from '../scene/formation'
 
 describe('versioned art templates', () => {
-  it('offers both finished templates and keeps production budgets separate from the draft', () => {
+  it('offers all three templates and keeps production budgets separate from the draft', () => {
     const available = Object.values(templates).filter(
       (item) => item.status === 'available',
     )
     expect(available.map(({ id }) => id)).toEqual([
       'stardust',
       'heart-of-light',
+      'crystal',
     ])
     expect(stardust.defaults.theme).toBe('rose')
     expect(Object.keys(qualityPolicies[stardust.quality])).toEqual([
@@ -22,7 +23,7 @@ describe('versioned art templates', () => {
     expect(JSON.stringify(defaultDraft())).not.toContain('quality')
   })
 
-  it('maps old, unknown and planned template selections safely to Stardust', () => {
+  it('maps old, unknown and unsupported template selections safely to Stardust', () => {
     const { art: known, ...legacy } = defaultDraft()
     const old = { ...legacy, scene: { ...legacy.scene, treeScale: 1.14 } }
     const stable = normalizeDraft(old)
@@ -30,13 +31,13 @@ describe('versioned art templates', () => {
     expect(stable.scene.treeScale).toBe(1.14)
     expect(stable.memories).toEqual(legacy.memories)
     expect(
-      normalizeArt({ id: 'crystal', version: 1, composition: 'cinema' }),
+      normalizeArt({ id: 'crystal', version: 2, composition: 'cinema' }),
     ).toEqual({ ...known, composition: 'cinema' })
     expect(
       normalizeArt({ id: 'stardust', version: 55, composition: 'invalid' }),
     ).toEqual(known)
     expect(normalizeArt({ id: '__proto__', version: 1 })).toEqual(known)
-    expect(selectTemplate(stable, 'crystal')).toBe(stable)
+    expect(selectTemplate(stable, 'crystal').art.id).toBe('crystal')
   })
 
   it('preserves authored data and makes resetting template defaults explicit', () => {

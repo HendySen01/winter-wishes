@@ -878,7 +878,7 @@ onUnmounted(() => {
         >
           <FallbackTree
             v-if="fallback && !gated"
-            :heart="template.fallback === 'heart-illustration'"
+            :variant="template.fallback"
             :key="fallbackReveal"
             :band="sceneBand"
             :settings="draft.scene"
@@ -1098,6 +1098,7 @@ onUnmounted(() => {
       <GiftOpening
         v-if="gated"
         :box="template.timeline.opening === 'box'"
+        :class="{ 'ice-gate': template.id === 'crystal' }"
         :recipient="draft.card.recipient"
         :opening="giftStage === 'opening'"
         :can-edit="!visitorOnly"

@@ -14,6 +14,7 @@ import type { Photo } from '../memories/model'
 import type { AvailableTemplate } from '../art/templates'
 
 import { createHeartOfLight } from './heartOfLight'
+import { createCrystal } from './crystal'
 
 export interface SceneSnapshot {
   view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
@@ -88,17 +89,22 @@ export function createWinterScene(
   const scene = new Scene()
   const camera = new PerspectiveCamera(38, 1, 0.12, 80)
   const tree =
-    options.template.renderer === 'heart-of-light'
-      ? createHeartOfLight(
+    options.template.renderer === 'crystal'
+      ? createCrystal(
           qualityPolicies[options.template.quality][tier],
           options.settings,
-          options.template.topper,
         )
-      : createStardust(
-          qualityPolicies[options.template.quality][tier],
-          options.settings,
-          options.template.topper,
-        )
+      : options.template.renderer === 'heart-of-light'
+        ? createHeartOfLight(
+            qualityPolicies[options.template.quality][tier],
+            options.settings,
+            options.template.topper,
+          )
+        : createStardust(
+            qualityPolicies[options.template.quality][tier],
+            options.settings,
+            options.template.topper,
+          )
   let launchPoint = options.snapshot?.origin
   if (launchPoint) tree.launch?.(...launchPoint)
   const photos = createPhotoAnchors(
