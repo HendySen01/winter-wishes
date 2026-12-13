@@ -36,6 +36,7 @@ const emit = defineEmits<{
   preview: []
   gift: []
   music: [patch: Partial<MusicSettings>]
+  show: [patch: Partial<WishDraft['show']>]
   motion: [enabled: boolean]
   audition: []
   loadAudio: [file: File]
@@ -166,6 +167,8 @@ function escape(event: KeyboardEvent) {
       >
         <SceneEditor
           :scene="draft.scene"
+          :show="draft.show"
+          @show="emit('show', $event)"
           :art="draft.art"
           @change="emit('scene', $event)"
           @theme="emit('theme', $event)"
@@ -204,6 +207,8 @@ function escape(event: KeyboardEvent) {
         v-show="tab === 'card'"
       >
         <CardEditor
+          :show="draft.show"
+          @show="emit('show', $event)"
           :card="draft.card"
           @change="(field, value) => emit('card', field, value)"
           @reset="emit('resetCard')"

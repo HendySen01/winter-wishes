@@ -2,7 +2,6 @@ import {
   AdditiveBlending,
   Color,
   Group,
-  InstancedMesh,
   Points,
   ShaderMaterial,
   Vector2,
@@ -11,18 +10,22 @@ import { crystal } from '../art/templates'
 import type { SceneSettings } from '../draft/model'
 import { themes } from '../draft/model'
 import type { CrystalQuality } from './config'
-import { flakeY, frostLights, iceGeometry, iceRadius } from './crystalGeometry'
+import { frostLights, iceGeometry, iceRadius } from './crystalGeometry'
 import { ringsFor } from './framing'
 import { createParticles } from './particles'
 import { layoutPhotos } from './photos'
 import type { TreeRenderer } from './treeRenderer'
-import crystalVertex from './shaders/crystal.vert?raw'
+import { createIceBatch, withTopper } from './topper'
+import type { TopperId } from '../draft/model'
+import type { Quality } from './config'
 import frostVertex from './shaders/frost.vert?raw'
 import glowFragment from './shaders/heart.frag?raw'
 
 export function createCrystal(
   quality: CrystalQuality,
   initial: SceneSettings,
+  topper: TopperId = 'snowflake',
+  tier: Quality = 'ultra',
 ): TreeRenderer {
   const root = new Group(),
     environment = new Group()
@@ -31,35 +34,14 @@ export function createCrystal(
   environment.add(snow.points, dust.points)
   const { geometry, matrices, topperCount, rings, tips } = iceGeometry(
     quality.needles,
+    topper === 'snowflake' ? 'full' : 'branches',
   )
   const shared = {
     pearl: { value: new Color() },
     elapsed: { value: 0 },
     topper: { value: 0 },
   }
-  const ice = new InstancedMesh(
-    geometry,
-    new ShaderMaterial({
-      uniforms: {
-        ...shared,
-        rose: { value: new Color() },
-        brightness: { value: 1 },
-      },
-      vertexShader: crystalVertex,
-      defines: { FLAKE_Y: flakeY },
-      fragmentShader: `
-      varying vec3 light;
-      varying float depthTint;
-      void main(){
-        // Approximate the reflected inner girdle without sampling the framebuffer.
-        float band=1.-smoothstep(0.,.115,abs(depthTint-.68));
-        vec3 glass=light*mix(vec3(.72,.55,.87),vec3(1.),smoothstep(.12,.78,depthTint));
-        gl_FragColor=vec4(glass+vec3(.12,.105,.17)*band,1.);
-      }`,
-    }),
-    matrices.length,
-  )
-  matrices.forEach((m, i) => ice.setMatrixAt(i, m))
+  const ice = createIceBatch({ geometry, matrices }, shared)
   ice.name = 'crystal'
   ice.frustumCulled = false
   const glow = {
@@ -97,7 +79,7 @@ export function createCrystal(
     uniforms.brightness.value = value.treeBrightness
     ice.count =
       topperCount +
-      Math.round((quality.needles - topperCount) * value.treeDensity)
+      Math.round((matrices.length - topperCount) * value.treeDensity)
     glow.ribbonColor.value.set(value.ribbonColor).convertLinearToSRGB()
     glow.widthScale.value = value.ribbonWidth
     glow.brightness.value = value.ribbonBrightness
@@ -122,46 +104,52 @@ export function createCrystal(
     }
   }
   setSettings(initial)
-  return {
-    root,
-    environment,
-    rings,
-    get settings() {
-      return settings
+  return withTopper(
+    {
+      root,
+      environment,
+      rings,
+      get settings() {
+        return settings
+      },
+      setSettings,
+      launch(x, y) {
+        glow.launchPoint.value.set(x, y)
+      },
+      layoutPhotos: (photos) => layoutPhotos(photos, [], iceRadius),
+      blockers: () => blockers,
+      resize(dpr, height) {
+        glow.pixels.value =
+          dpr *
+          Math.max(0.52, Math.min(1.3, height / 800)) *
+          Math.pow(1800 / quality.ribbon, 0.31)
+        snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
+      },
+      update({ yaw, dt, time, reduced, phases }) {
+        root.scale.setScalar(settings.treeScale)
+        root.rotation.y = yaw
+        shared.elapsed.value = phases.tree * crystal.timeline.formation.duration
+        shared.topper.value = topper === 'snowflake' ? phases.star : 0
+        glow.clockTime.value = time
+        glow.reveal.value = phases.ribbon
+        snowTime += dt * settings.snowSpeed
+        snow.uniforms.uTime.value = reduced ? 0 : snowTime
+        snow.uniforms.uBrightness.value =
+          settings.snowOpacity * phases.ornaments
+        dust.uniforms.uTime.value = time
+        dust.uniforms.uFormation.value = phases.tree
+        dust.uniforms.uBrightness.value = settings.dustBrightness
+      },
+      dispose() {
+        for (const item of [ice, lights, snow.points, dust.points]) {
+          item.geometry.dispose()
+          item.material.dispose()
+        }
+        ice.dispose()
+      },
     },
-    setSettings,
-    launch(x, y) {
-      glow.launchPoint.value.set(x, y)
-    },
-    layoutPhotos: (photos) => layoutPhotos(photos, [], iceRadius),
-    blockers: () => blockers,
-    resize(dpr, height) {
-      glow.pixels.value =
-        dpr *
-        Math.max(0.52, Math.min(1.3, height / 800)) *
-        Math.pow(1800 / quality.ribbon, 0.31)
-      snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
-    },
-    update({ yaw, dt, time, reduced, phases }) {
-      root.scale.setScalar(settings.treeScale)
-      root.rotation.y = yaw
-      shared.elapsed.value = phases.tree * crystal.timeline.formation.duration
-      shared.topper.value = phases.star
-      glow.clockTime.value = time
-      glow.reveal.value = phases.ribbon
-      snowTime += dt * settings.snowSpeed
-      snow.uniforms.uTime.value = reduced ? 0 : snowTime
-      snow.uniforms.uBrightness.value = settings.snowOpacity * phases.ornaments
-      dust.uniforms.uTime.value = time
-      dust.uniforms.uFormation.value = phases.tree
-      dust.uniforms.uBrightness.value = settings.dustBrightness
-    },
-    dispose() {
-      for (const item of [ice, lights, snow.points, dust.points]) {
-        item.geometry.dispose()
-        item.material.dispose()
-      }
-      ice.dispose()
-    },
-  }
+    topper,
+    tier,
+    true,
+  )
 }

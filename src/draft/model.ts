@@ -108,7 +108,34 @@ export interface MemoryDraft {
   scale: number
 }
 
+export const toppers = [
+  'auto',
+  'open-star',
+  'heart',
+  'snowflake',
+  'none',
+] as const
+export type TopperId = Exclude<(typeof toppers)[number], 'auto'>
+export const poemLimit = 320
+export function normalizeShow(input: unknown) {
+  const raw = object(input)
+  return {
+    director: raw.director === true,
+    narrative: raw.narrative === true,
+    poetry: raw.poetry === true,
+    poem: plain(raw.poem, poemLimit),
+    topper: toppers.find((id) => id === raw.topper) ?? 'auto',
+  }
+}
+export type ShowSettings = ReturnType<typeof normalizeShow>
+export function selectedTopper(draft: WishDraft): TopperId {
+  return draft.show.topper === 'auto'
+    ? resolveTemplate(draft.art).topper
+    : draft.show.topper
+}
+
 export interface WishDraft {
+  show: ShowSettings
   version: typeof draftVersion
   card: CardSettings
   scene: SceneSettings
@@ -168,6 +195,7 @@ export function memoryFromPhoto(
 export function defaultDraft(): WishDraft {
   return {
     version: draftVersion,
+    show: normalizeShow({}),
     card: { ...defaultCard },
     scene: defaultScene(),
     art: normalizeArt({}),
@@ -255,7 +283,7 @@ export function selectTemplate(
       scene: normalizeScene({ ...scene, ...overrides }, art),
     }
   }
-  return { ...draft, art, scene }
+  return { ...draft, art, scene, show: { ...draft.show, topper: 'auto' } }
 }
 
 function plain(value: unknown, limit: number) {
@@ -294,6 +322,7 @@ export function normalizeDraft(input: unknown): WishDraft {
   const source = object(input)
   const result = defaultDraft()
   if (source.version !== draftVersion) return result
+  result.show = normalizeShow(source.show)
   result.art = normalizeArt(object(source.art))
   result.scene = normalizeScene(source.scene, result.art)
   result.music = normalizeMusic(source.music)

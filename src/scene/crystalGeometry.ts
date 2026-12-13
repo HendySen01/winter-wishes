@@ -47,7 +47,10 @@ function cutStone() {
   }
 }
 
-export function iceGeometry(count: number) {
+export function iceGeometry(
+  count: number,
+  mode: 'full' | 'branches' | 'flake' = 'full',
+) {
   const { geometry, corners } = cutStone()
   const random = seededRandom(2176)
   const matrices: Matrix4[] = []
@@ -93,44 +96,65 @@ export function iceGeometry(count: number) {
     1,
     true,
   )
+  const flakeCount = matrices.length
+  // Consume the same random sequence even when the crown is bare.
+  if (mode === 'branches') {
+    matrices.length = 0
+    traits.length = 0
+  }
   const topperCount = matrices.length
+  const target =
+    mode === 'flake' ? flakeCount : count - flakeCount + topperCount
 
-  const boughs = [
-    0.38, 0.79, 1.25, 1.73, 2.16, 2.59, 3, 3.38, 3.74, 4.05, 4.31, 4.49,
-  ].flatMap((y, i) => {
-    const n = 14 - i
-    return Array.from({ length: n }, (_, j) => {
-      const a = ((j + random() * 0.48) * tau) / n + i * 2.4
-      const end = y + (random() - 0.5) * (0.27 - i * 0.015)
-      const radius = iceRadius(end) * (0.78 + random() * 0.21)
-      const fall = Math.min(4.61 - end, 0.26 + radius * (0.2 + random() * 0.23))
-      const curve = random() * 0.38 - 0.19
-      const at = (t: number, side = 0, rise = 0) => {
-        const theta = a + curve * t
-        const r = radius * t
-        return new Vector3(
-          Math.cos(theta) * r - Math.sin(theta) * side,
-          end + fall * ((1 - t) ** 2 - 0.09 * Math.sin(Math.PI * t)) + rise,
-          Math.sin(theta) * r + Math.cos(theta) * side,
-        )
-      }
-      shard(at(0), at(0.68), 0.032 + radius * 0.032, 0.12)
-      const tip = at(1)
-      shard(at(0.54), tip, 0.019 + radius * 0.02, 0.8)
-      tips.push(tip.x, tip.y, tip.z)
-      return { radius, at }
-    })
-  })
+  const boughs =
+    mode === 'flake'
+      ? []
+      : [
+          0.38, 0.79, 1.25, 1.73, 2.16, 2.59, 3, 3.38, 3.74, 4.05, 4.31, 4.49,
+        ].flatMap((y, i) => {
+          const n = 14 - i
+          return Array.from({ length: n }, (_, j) => {
+            const a = ((j + random() * 0.48) * tau) / n + i * 2.4
+            const end = y + (random() - 0.5) * (0.27 - i * 0.015)
+            const radius = iceRadius(end) * (0.78 + random() * 0.21)
+            const fall = Math.min(
+              4.61 - end,
+              0.26 + radius * (0.2 + random() * 0.23),
+            )
+            const curve = random() * 0.38 - 0.19
+            const at = (t: number, side = 0, rise = 0) => {
+              const theta = a + curve * t
+              const r = radius * t
+              return new Vector3(
+                Math.cos(theta) * r - Math.sin(theta) * side,
+                end +
+                  fall * ((1 - t) ** 2 - 0.09 * Math.sin(Math.PI * t)) +
+                  rise,
+                Math.sin(theta) * r + Math.cos(theta) * side,
+              )
+            }
+            shard(at(0), at(0.68), 0.032 + radius * 0.032, 0.12)
+            const tip = at(1)
+            shard(at(0.54), tip, 0.019 + radius * 0.02, 0.8)
+            tips.push(tip.x, tip.y, tip.z)
+            return { radius, at }
+          })
+        })
   // Interleave layers so lower density and cheaper tiers retain every bough.
   // The same instance always has the same transform, seed and flight.
-  while (matrices.length < count) {
-    const index = matrices.length - topperCount
+  while (matrices.length < target) {
+    const index = matrices.length - topperCount - 2 * boughs.length
+    const pass = Math.floor(index / boughs.length)
+    const fork = pass < 6
     const { radius, at } = boughs[(index * 37) % boughs.length]
-    const side = random() < 0.5 ? -1 : 1
-    const start = 0.07 + random() * 0.76
+    const side = fork ? ((index + pass) % 2 ? 1 : -1) : random() < 0.5 ? -1 : 1
+    const start = fork
+      ? [0.54, 0.68, 0.32, 0.46, 0.74, 0.23][pass] + random() * 0.15
+      : 0.07 + random() * 0.76
     const size = Math.min(1, radius * 0.7 + 0.21)
-    const reach = (0.14 + 0.27 * random()) * size
-    const spread = side * reach * (0.28 + random() * 0.86)
+    const reach =
+      (fork ? 0.23 + 0.22 * random() : 0.14 + 0.27 * random()) * size
+    const spread = side * reach * ((fork ? 0.54 : 0.28) + random() * 0.86)
     const upturn = random() < 0.12 ? -0.67 : random() * 1.35
     const from = at(start)
     const end = at(
@@ -139,7 +163,10 @@ export function iceGeometry(count: number) {
       reach * upturn,
     )
     const length = from.distanceTo(end)
-    const width = Math.min(0.079, length * (0.052 + 0.145 * random() ** 2))
+    const width = Math.min(
+      0.079,
+      length * ((fork ? 0.088 : 0.052) + 0.145 * random() ** 2),
+    )
     const radial = Math.hypot(end.x, end.z)
     const limit = iceRadius(end.y)
     if (radial > limit) {

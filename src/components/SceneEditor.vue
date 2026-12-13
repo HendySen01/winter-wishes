@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { themes } from '../draft/model'
+import { themes, toppers, type ShowSettings } from '../draft/model'
 import type {
   SceneColor,
   SceneFlag,
@@ -12,8 +12,9 @@ import EditorRange from './EditorRange.vue'
 import { resolveTemplate, templates } from '../art/templates'
 import type { ArtSettings, Composition, TemplateId } from '../art/templates'
 
-defineProps<{ scene: SceneSettings; art: ArtSettings }>()
+defineProps<{ scene: SceneSettings; art: ArtSettings; show: ShowSettings }>()
 const emit = defineEmits<{
+  show: [patch: Partial<ShowSettings>]
   change: [patch: Partial<SceneSettings>]
   theme: [id: ThemeId]
   template: [id: TemplateId]
@@ -110,6 +111,40 @@ const sections: {
         </option>
       </select>
     </label>
+  </fieldset>
+  <fieldset class="editor-fieldset">
+    <legend>{{ t('art.show') }}</legend>
+    <label class="editor-text"
+      >{{ t('art.topper')
+      }}<select
+        name="topper"
+        :value="show.topper"
+        @change="
+          emit('show', {
+            topper: ($event.target as HTMLSelectElement)
+              .value as ShowSettings['topper'],
+          })
+        "
+      >
+        <option v-for="id in toppers" :key="id" :value="id">
+          {{ t('art.tops.' + id)
+          }}{{
+            id === 'auto'
+              ? ' · ' + t('art.tops.' + resolveTemplate(art).topper)
+              : ''
+          }}
+        </option>
+      </select></label
+    >
+    <label class="show-check"
+      ><input
+        type="checkbox"
+        name="director"
+        :checked="show.director"
+        @change="emit('show', { director: !show.director })"
+      />{{ t('art.director') }}</label
+    >
+    <p class="template-planning">{{ t('art.showHint') }}</p>
   </fieldset>
   <fieldset class="editor-fieldset">
     <legend>{{ t('editor.theme') }}</legend>

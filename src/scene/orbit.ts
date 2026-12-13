@@ -9,6 +9,7 @@ const tau = Math.PI * 2
 const clamp = MathUtils.clamp
 
 interface OrbitSelection {
+  takeOver?(): void
   pick(x: number, y: number): string | undefined
   open(id: string): void
 }
@@ -42,6 +43,7 @@ export function createOrbit(
   }
 
   function zoomBy(factor: number) {
+    selection.takeOver?.()
     resetting = false
     zoomTarget = clamp(zoomTarget * factor, minZoom, maxZoom)
     invalidate()
@@ -79,6 +81,7 @@ export function createOrbit(
     )
     if (!gesture.moved && distance < 7) return
     gesture.moved = true
+    selection.takeOver?.()
     surface.classList.add('is-dragging')
     const next = { x: event.clientX, y: event.clientY }
     if (pointers.size === 2) {
@@ -173,6 +176,7 @@ export function createOrbit(
         default:
           return
       }
+      selection.takeOver?.()
       event.preventDefault()
       resetting = false
       idle = 0
@@ -197,7 +201,9 @@ export function createOrbit(
       dt: number,
       auto: number,
       motion: boolean,
+      directedDistance?: number,
     ) {
+      if (directedDistance !== undefined) zoom = zoomTarget = directedDistance
       if (resetting) {
         const yawTarget = 0.14 + Math.round((yaw - 0.14) / tau) * tau
         yaw = motion ? MathUtils.damp(yaw, yawTarget, 8, dt) : yawTarget
@@ -259,6 +265,7 @@ export function createOrbit(
     },
     reset() {
       if (held) return
+      selection.takeOver?.()
       resetting = true
       zoomTarget = 1
       yawVelocity = 0

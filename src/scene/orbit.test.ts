@@ -33,6 +33,24 @@ function setup() {
 }
 
 describe('photo and orbit gestures', () => {
+  it('hands the current directed distance to a drag without snapping', () => {
+    const surface = new Surface()
+    const takeOver = vi.fn()
+    const orbit = createOrbit(surface as unknown as HTMLElement, vi.fn(), {
+      pick: () => undefined,
+      open: vi.fn(),
+      takeOver,
+    })
+    const camera = new PerspectiveCamera()
+    orbit.update(camera, 0.016, 0, true, 1.22)
+    surface.pointer('pointerdown', 20, 20)
+    expect(takeOver).not.toHaveBeenCalled()
+    surface.pointer('pointermove', 60, 20)
+    expect(takeOver).toHaveBeenCalledOnce()
+    orbit.update(camera, 0.016, 0, true)
+    expect(orbit.snapshot().zoom).toBe(1.22)
+    orbit.dispose()
+  })
   it('stops automatic rotation at the displayed angle when paused', () => {
     const { orbit } = setup()
     const camera = new PerspectiveCamera()

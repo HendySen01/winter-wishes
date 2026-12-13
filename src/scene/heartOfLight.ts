@@ -1,3 +1,6 @@
+import { withTopper } from './topper'
+import type { TopperId } from '../draft/model'
+import type { Quality } from './config'
 import {
   AdditiveBlending,
   Color,
@@ -23,7 +26,12 @@ import fragmentShader from './shaders/heart.frag?raw'
 export function createHeartOfLight(
   quality: HeartQuality,
   initial: SceneSettings,
-  topper: 'heart',
+  topper: TopperId,
+  tier: Quality = quality === heartProfiles.lite
+    ? 'lite'
+    : quality === heartProfiles.standard
+      ? 'standard'
+      : 'ultra',
 ): TreeRenderer {
   const root = new Group(),
     environment = new Group()
@@ -66,13 +74,12 @@ export function createHeartOfLight(
   }
   const fan = layer('fan', quality.needles),
     ribbon = layer('ribbon', quality.ribbon),
-    heart = layer(topper, quality.heart),
     trail = layer('trail', quality.trail)
-  const owned = [fan, ribbon, heart, trail, snow, dust]
+  const owned = [fan, ribbon, trail, snow, dust]
   const rings = [
     ...ringsFor(fan.points.geometry.attributes.position, 0.04),
     ...ringsFor(ribbon.points.geometry.attributes.position, 0.055),
-    ...ringsFor(heart.points.geometry.attributes.position, 0.09),
+
     { y: -0.12, radius: 1.86 },
   ]
   let settings = initial,
@@ -107,61 +114,54 @@ export function createHeartOfLight(
     dust.uniforms.uSecondary.value.copy(shared.pearl.value)
   }
   setSettings(initial)
-  return {
-    root,
-    environment,
-    rings,
-    layoutPhotos: (photos) => layoutPhotos(photos, [], fanRadius),
-    launch(x, y) {
-      shared.launchPoint.value.set(x, y)
+  return withTopper(
+    {
+      root,
+      environment,
+      rings,
+      layoutPhotos: (photos) => layoutPhotos(photos, [], fanRadius),
+      launch(x, y) {
+        shared.launchPoint.value.set(x, y)
+      },
+      get settings() {
+        return settings
+      },
+      setSettings,
+      resize(dpr, height) {
+        shared.pixels.value =
+          dpr *
+          Math.max(0.56, Math.min(1.25, height / 810)) *
+          Math.pow(heartProfiles.ultra.needles / quality.needles, 0.33)
+        snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
+      },
+      update({ yaw, time, dt, reduced, phases }) {
+        const elapsed = phases.tree * heartOfLight.timeline.formation.duration
+        root.scale.setScalar(settings.treeScale)
+        root.rotation.y = yaw
+        shared.clockTime.value = time
+        shared.elapsed.value = elapsed
+        fan.points.visible = elapsed > 2.38
+        trail.points.visible = elapsed < 3.4
+        ribbon.points.visible = settings.ribbonVisible && phases.ribbon > 0
+        ribbon.uniforms.reveal.value = phases.ribbon
+        snowTime += dt * settings.snowSpeed
+        snow.uniforms.uTime.value = reduced ? 0 : snowTime
+        snow.uniforms.uBrightness.value =
+          settings.snowOpacity * (0.18 + 0.82 * smoothStep(6, 9, elapsed))
+        dust.uniforms.uTime.value = time
+        dust.uniforms.uFormation.value = phases.tree
+        dust.uniforms.uBrightness.value =
+          settings.dustBrightness * (0.18 + 0.82 * smoothStep(3, 5, elapsed))
+      },
+      blockers: () => [],
+      dispose() {
+        for (const { points } of owned) {
+          points.geometry.dispose()
+          points.material.dispose()
+        }
+      },
     },
-    get settings() {
-      return settings
-    },
-    setSettings,
-    resize(dpr, height) {
-      shared.pixels.value =
-        dpr *
-        Math.max(0.56, Math.min(1.25, height / 810)) *
-        Math.pow(heartProfiles.ultra.needles / quality.needles, 0.33)
-      snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
-    },
-    update({ yaw, time, dt, reduced, phases }) {
-      const elapsed = phases.tree * heartOfLight.timeline.formation.duration
-      root.scale.setScalar(settings.treeScale)
-      root.rotation.y = yaw
-      // Let the volumetric pendant swivel without turning its rim edge-on.
-      const swing = Math.sin(yaw)
-      heart.points.rotation.y = 0.54 * swing - yaw
-      heart.uniforms.brightness.value = 1 - 0.12 * swing * swing
-      shared.clockTime.value = time
-      shared.elapsed.value = elapsed
-      shared.pulse.value = reduced
-        ? 1
-        : 1 +
-          0.035 * Math.sin(time * 2) +
-          0.09 * Math.exp(-(((elapsed - 8) / 0.2) ** 2))
-      fan.points.visible = elapsed > 2.38
-      trail.points.visible = elapsed < 3.4
-      ribbon.points.visible = settings.ribbonVisible && phases.ribbon > 0
-      ribbon.uniforms.reveal.value = phases.ribbon
-      heart.points.visible = phases.star > 0
-      heart.uniforms.reveal.value = phases.star
-      snowTime += dt * settings.snowSpeed
-      snow.uniforms.uTime.value = reduced ? 0 : snowTime
-      snow.uniforms.uBrightness.value =
-        settings.snowOpacity * (0.18 + 0.82 * smoothStep(6, 9, elapsed))
-      dust.uniforms.uTime.value = time
-      dust.uniforms.uFormation.value = phases.tree
-      dust.uniforms.uBrightness.value =
-        settings.dustBrightness * (0.18 + 0.82 * smoothStep(3, 5, elapsed))
-    },
-    blockers: () => [],
-    dispose() {
-      for (const { points } of owned) {
-        points.geometry.dispose()
-        points.material.dispose()
-      }
-    },
-  }
+    topper,
+    tier,
+  )
 }

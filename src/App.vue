@@ -56,6 +56,9 @@ import {
   memoryFromPhoto,
   moveMemory,
   normalizeDraft,
+  normalizeShow,
+  selectedTopper,
+  type ShowSettings,
   normalizeMemory,
   normalizeScene,
   resolveMemories,
@@ -123,6 +126,26 @@ const canExplore = computed(
 )
 const draft = shallowRef(normalizeDraft(props.initialDraft))
 const template = computed(() => resolveTemplate(draft.value.art))
+const cue = ref<import('./scene/director').Direction['cue']>('final')
+const lines = ref(0)
+const poem = computed(() =>
+  draft.value.show.poetry ? draft.value.show.poem.trim() : '',
+)
+const staged = computed(
+  () =>
+    forming.value &&
+    !fallback.value &&
+    !reduced.value &&
+    draft.value.show.narrative,
+)
+const poemPreview = computed(() => {
+  if (cinemaSplit.value || stageSize.value.height > 620) return poem.value
+  const rows = poem.value.split('\n')
+  return (rows.find((row) => /["“”]/.test(row)) || rows[0]).trim()
+})
+const verse = computed(
+  () => poem.value || cardText(draft.value.card.message, t('art.verse')),
+)
 const composition = computed(() => draft.value.art.composition)
 const stageSize = shallowRef({ width: 0, height: 0 })
 const cinemaSplit = computed(() =>
@@ -347,6 +370,7 @@ async function edit() {
 async function leaveEditor(next: 'scene' | 'preview') {
   player.pause(true)
   configureMusic()
+  if (next === 'preview' && forming.value) skipFormation()
   mode.value = next
   await nextTick()
   editButton.value?.focus({ preventScroll: true })
@@ -357,6 +381,14 @@ function patchScene(patch: Partial<SceneSettings>) {
     ...draft.value,
     scene: normalizeScene({ ...draft.value.scene, ...patch }, draft.value.art),
   }
+}
+
+function patchShow(patch: Partial<ShowSettings>) {
+  const prior = draft.value.show
+  const show = normalizeShow({ ...prior, ...patch })
+  draft.value = { ...draft.value, show }
+  if (prior.director !== show.director) scene?.setDirector(show.director)
+  if (!fallback.value && prior.topper !== show.topper) void startScene()
 }
 
 function changeComposition(value: Composition) {
@@ -415,11 +447,24 @@ function scalePhotos(value: number) {
   }
 }
 
+function resetScene() {
+  patchScene(defaultScene(undefined, draft.value.art))
+  patchShow({ director: false, topper: 'auto' })
+}
+function resetCard() {
+  draft.value = { ...draft.value, card: { ...defaultCard } }
+  patchShow({ poetry: false, poem: '', narrative: false })
+}
 function resetAll() {
   if (importing.value || audioBusy.value) return
   replacePhotos(samplePhotos)
   removeTrack()
   draft.value = defaultDraft()
+  if (!fallback.value) {
+    stopScene()
+    snapshot = { elapsed: template.value.timeline.formation.duration }
+    void startScene()
+  }
   configureMusic()
 }
 
@@ -648,6 +693,14 @@ async function startScene(recovering = false) {
     if (request !== renderRequest || destroyed || !surface.value) return
     scene = createWinterScene(surface.value, {
       template: template.value,
+      topper: selectedTopper(draft.value),
+      director: draft.value.show.director,
+      onDirection(value) {
+        cue.value = value.cue
+        lines.value = value.lines
+        if (surface.value && surface.value.dataset.camera !== value.owner)
+          surface.value.dataset.camera = value.owner
+      },
       quality: quality.value,
       snapshot:
         snapshot ??
@@ -811,13 +864,18 @@ onUnmounted(() => {
         <div
           ref="heading"
           class="scene-heading"
+          :style="{
+            '--title-size': Math.min(54, stageSize.width * 0.039) + 'px',
+          }"
+          :data-cue="staged ? cue : undefined"
           :class="{
             'awaiting-light':
-              template.timeline.opening === 'box' && !canExplore,
+              template.timeline.opening === 'box' && !canExplore && !staged,
           }"
         >
           <h1
             v-if="draft.card.title.trim()"
+            :class="{ 'long-title': draft.card.title.length > 13 }"
             id="scene-title"
             class="custom-title"
             dir="auto"
@@ -847,9 +905,39 @@ onUnmounted(() => {
           <p dir="auto">
             {{ cardText(draft.card.subtitle, t('scene.subtitle')) }}
           </p>
-          <template v-if="cinemaSplit && canExplore">
+          <button
+            v-if="poem"
+            type="button"
+            class="poem scene-poem"
+            :aria-label="t('art.poetry') + ' · ' + t('gift.letter.read')"
+            :disabled="!canExplore"
+            @click="readLetter"
+          >
+            {{ poemPreview }}
+          </button>
+          <div
+            v-if="staged && (cue === 'opening' || cue === 'verse')"
+            class="verse"
+            :class="{ poem: cue === 'verse' && poem }"
+            :key="cue"
+          >
+            <span v-if="cue === 'opening'">{{
+              draft.card.recipient.trim()
+                ? t('gift.recipient', { name: draft.card.recipient })
+                : t('art.opening')
+            }}</span>
+            <template v-else
+              ><span
+                v-for="(line, i) in verse.split('\n').slice(0, lines)"
+                :key="i"
+                dir="auto"
+                >{{ line }}</span
+              ></template
+            >
+          </div>
+          <template v-if="cinemaSplit && (canExplore || staged)">
             <p
-              v-if="draft.card.message.trim()"
+              v-if="draft.card.message.trim() && !poem"
               class="cinema-message"
               dir="auto"
             >
@@ -858,6 +946,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="editor-button cinema-letter"
+              :disabled="!canExplore"
               @click="readLetter"
             >
               <Mail :size="16" aria-hidden="true" />{{ t('gift.letter.read') }}
@@ -879,6 +968,7 @@ onUnmounted(() => {
           <FallbackTree
             v-if="fallback && !gated"
             :variant="template.fallback"
+            :topper="selectedTopper(draft)"
             :key="fallbackReveal"
             :band="sceneBand"
             :settings="draft.scene"
@@ -949,7 +1039,13 @@ onUnmounted(() => {
             <Gift :size="16" aria-hidden="true" />{{ t('gift.fullPreview') }}
           </button>
           <button
-            v-if="forming && !gated && template.timeline.opening === 'box'"
+            v-if="
+              forming &&
+              !gated &&
+              (template.timeline.opening === 'box' ||
+                draft.show.director ||
+                draft.show.narrative)
+            "
             type="button"
             class="editor-button skip-formation"
             @click="skipFormation"
@@ -1077,13 +1173,14 @@ onUnmounted(() => {
       @close="leaveEditor('scene')"
       @preview="leaveEditor('preview')"
       @scene="patchScene"
+      @show="patchShow"
       @theme="applyTheme"
       @card="patchCard"
       @memory="changeMemory"
       @template="changeTemplate"
       @composition="changeComposition"
-      @reset-scene="patchScene(defaultScene(undefined, draft.art))"
-      @reset-card="draft = { ...draft, card: { ...defaultCard } }"
+      @reset-scene="resetScene"
+      @reset-card="resetCard"
       @reset-all="resetAll"
       @open="openPhoto"
       @load="importPhotos"
@@ -1103,13 +1200,20 @@ onUnmounted(() => {
         :opening="giftStage === 'opening'"
         :can-edit="!visitorOnly"
         @open="openGift"
-        @skip="revealGift(template.timeline.opening === 'box')"
+        @skip="
+          revealGift(
+            template.timeline.opening === 'box' ||
+              draft.show.director ||
+              draft.show.narrative,
+          )
+        "
         @back="edit"
       />
     </Transition>
     <WinterLetter
       v-if="overlay?.kind === 'letter'"
       :card="draft.card"
+      :poem="poem"
       :reduced="reduced"
       @close="closeLetter"
     />

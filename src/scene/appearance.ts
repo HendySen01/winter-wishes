@@ -1,7 +1,7 @@
 import { Color, MathUtils } from 'three'
 import { normalizeScene, themes } from '../draft/model'
 import type { SceneSettings } from '../draft/model'
-import type { createOrnaments, createRibbon, createStar } from './decorations'
+import type { createOrnaments, createRibbon } from './decorations'
 import type { createParticles } from './particles'
 
 type ParticleBatch = ReturnType<typeof createParticles>
@@ -19,7 +19,7 @@ export function createAppearance(
   ribbonPoints: ParticleBatch,
   ribbon: ReturnType<typeof createRibbon>,
   ornaments: ReturnType<typeof createOrnaments>,
-  star: ReturnType<typeof createStar>,
+
   initial: SceneSettings,
 ) {
   let state = normalizeScene(initial)
@@ -101,7 +101,7 @@ export function createAppearance(
       tint(dust.uniforms, preset.dust, themed, blend, preset.star)
       tint(ribbon.appearance, state.ribbonColor, customRibbon, blend)
       tint(ornaments.appearance, preset.ornament, themed, blend)
-      tint(star.appearance, preset.star, themed, blend)
+
       needles.uniforms.uBrightness.value = state.treeBrightness
       ribbon.appearance.uBrightness.value = state.ribbonBrightness
       ribbon.appearance.uWidth.value = state.ribbonWidth

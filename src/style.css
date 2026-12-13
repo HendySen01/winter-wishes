@@ -1992,3 +1992,120 @@ body {
 .template-choice + .template-choice {
   margin-top: 14px;
 }
+
+.cinema-split .scene-heading .long-title {
+  font-size: clamp(24px, min(var(--title-size), 5.5vh), 50px);
+  line-height: 1.16;
+  letter-spacing: 0;
+}
+/* Keep the first phrase together when the second half fits on a new line. */
+.long-title .title-link {
+  text-wrap: wrap;
+  word-break: keep-all;
+}
+.scene-poem {
+  background: none;
+  border: 0;
+  padding: 0;
+  max-width: 100%;
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: inherit;
+}
+.experience:not(.cinema-split) .scene-poem {
+  margin-inline: auto;
+}
+.scene-heading .cinema-letter:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.experience:not(.cinema-split) .verse {
+  max-height: 100%;
+}
+.show-check,
+.poem-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.show-check input {
+  accent-color: #efaf98;
+}
+.poem {
+  font:
+    14px/1.5 'SFMono-Regular',
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ffd2b7;
+}
+.scene-poem,
+.verse {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 10px 0 0;
+}
+.scene-heading[data-cue] > :not(.verse) {
+  transition:
+    opacity 0.45s,
+    transform 0.45s;
+}
+.scene-heading:is([data-cue='opening'], [data-cue='verse']) > :not(.verse),
+.scene-heading[data-cue='title'] > :not(h1) {
+  opacity: 0;
+  transform: translateY(5px);
+  pointer-events: none;
+}
+.verse {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  line-height: 1.5;
+  font-size: clamp(15px, 2vw, 28px);
+  color: #ffe6d1;
+  overflow-wrap: anywhere;
+}
+.verse.poem {
+  font-size: clamp(14px, 1.4vw, 21px);
+}
+.verse span {
+  display: block;
+  animation: verse-in 0.45s both;
+}
+.verse span:nth-child(2) {
+  color: #f6a9b9;
+}
+@keyframes verse-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.experience:not(.cinema-split) .scene-poem {
+  font-size: 12px;
+  -webkit-line-clamp: 2;
+  margin-top: 4px;
+}
+@media (max-height: 620px) {
+  .experience:not(.cinema-split) .scene-poem {
+    -webkit-line-clamp: 1;
+  }
+  .verse {
+    font-size: 14px;
+    -webkit-line-clamp: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .verse span {
+    animation: none;
+  }
+  .scene-heading[data-cue] > :not(.verse) {
+    transition: none;
+  }
+}

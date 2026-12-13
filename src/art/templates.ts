@@ -68,6 +68,8 @@ export type AvailableTemplate = TemplateIdentity &
     compositions: readonly Composition[]
     defaultComposition: Composition
     cinema: { minWidth: number; minAspect: number }
+    camera: readonly (readonly [seconds: number, distance: number])[]
+    narrative: readonly [verse: number, title: number, blessing: number]
     timeline: {
       opening: 'envelope' | 'box'
       openingMs: number
@@ -110,6 +112,12 @@ export const stardust = {
   compositions,
   defaultComposition: 'classic',
   cinema: { minWidth: 720, minAspect: 0.95 },
+  camera: [
+    [0, 1.14],
+    [4.5, 1.015],
+    [5.4, 1],
+  ],
+  narrative: [1.1, 3.8, 4.65],
   timeline: {
     opening: 'envelope',
     openingMs: 1050,
@@ -154,6 +162,14 @@ export const heartOfLight = {
   compositions,
   defaultComposition: 'cinema',
   cinema: stardust.cinema,
+  camera: [
+    [0, 1.04],
+    [2.45, 1.16],
+    [6.95, 1.035],
+    [7.95, 1],
+    [9.2, 1],
+  ],
+  narrative: [2.45, 6.95, 8],
   timeline: {
     opening: 'box',
     openingMs: 1600,
@@ -183,6 +199,15 @@ export const crystal = {
   preview: '/templates/crystal.webp',
   renderer: 'crystal',
   topper: 'snowflake',
+  camera: [
+    [0, 1.16],
+    [4.7, 1.025],
+    [6.55, 1.26],
+    [7.15, 1.26],
+    [9.7, 1],
+    [10.8, 1],
+  ],
+  narrative: [1.6, 8.65, 9.7],
   quality: 'faceted-ice',
   fallback: 'crystal-illustration',
   palette: {

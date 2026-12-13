@@ -6,7 +6,11 @@ import LocaleSwitch from './LocaleSwitch.vue'
 import { cardText } from '../draft/model'
 import type { CardSettings } from '../draft/model'
 
-const props = defineProps<{ card: CardSettings; reduced: boolean }>()
+const props = defineProps<{
+  card: CardSettings
+  poem: string
+  reduced: boolean
+}>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const dialog = ref<HTMLDialogElement>()
@@ -77,6 +81,7 @@ onUnmounted(() => {
         <p v-if="card.recipient.trim()" class="letter-recipient" dir="auto">
           {{ t('gift.recipient', { name: card.recipient }) }}
         </p>
+        <pre v-if="poem" class="poem">{{ poem }}</pre>
         <p class="letter-text" dir="auto">
           {{ cardText(card.message, t('gift.letter.defaultMessage')) }}
         </p>

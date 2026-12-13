@@ -8,7 +8,8 @@ import { createOrbit } from './orbit'
 import { createPhotoAnchors } from './photos'
 import { calculateFraming } from './framing'
 import type { SafeBand } from './framing'
-import type { SceneSettings } from '../draft/model'
+import { advanceFormation, createDirector, type Direction } from './director'
+import type { SceneSettings, TopperId } from '../draft/model'
 import type { Photo } from '../memories/model'
 
 import type { AvailableTemplate } from '../art/templates'
@@ -17,11 +18,15 @@ import { createHeartOfLight } from './heartOfLight'
 import { createCrystal } from './crystal'
 
 export interface SceneSnapshot {
+  manual?: boolean
   view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
   origin?: [number, number]
   elapsed: number
 }
 interface SceneOptions {
+  director: boolean
+  topper: TopperId
+  onDirection: (value: Direction) => void
   template: AvailableTemplate
   quality: QualityPreference
   snapshot?: SceneSnapshot
@@ -93,17 +98,21 @@ export function createWinterScene(
       ? createCrystal(
           qualityPolicies[options.template.quality][tier],
           options.settings,
+          options.topper,
+          tier,
         )
       : options.template.renderer === 'heart-of-light'
         ? createHeartOfLight(
             qualityPolicies[options.template.quality][tier],
             options.settings,
-            options.template.topper,
+            options.topper,
+            tier,
           )
         : createStardust(
             qualityPolicies[options.template.quality][tier],
             options.settings,
-            options.template.topper,
+            options.topper,
+            tier,
           )
   let launchPoint = options.snapshot?.origin
   if (launchPoint) tree.launch?.(...launchPoint)
@@ -139,10 +148,16 @@ export function createWinterScene(
   let cached:
     { pitch: number; view: ReturnType<typeof calculateFraming> } | undefined
   let mouse: { x: number; y: number } | undefined
+  const director = createDirector(
+    options.template,
+    options.director,
+    options.snapshot?.manual,
+  )
   const orbit = createOrbit(
     surface,
     requestFrame,
     {
+      takeOver: director.takeOver,
       pick,
       open: options.onPhotoOpen,
     },
@@ -245,15 +260,18 @@ export function createWinterScene(
     lastFrame = now
     lifetime += dt
     const settings = tree.settings
-    if (!viewing) elapsed = Math.min(formationDuration, elapsed + dt)
+    elapsed = advanceFormation(elapsed, dt, formationDuration, viewing)
     const phases = formationAt(elapsed, timeline)
     if (phases.complete) setForming(false)
 
+    const direction = director.sample(elapsed, reduced)
+    options.onDirection(direction)
     const yaw = orbit.update(
       camera,
       dt,
       auto ? phases.rotation * settings.rotationSpeed : 0,
       !reduced,
+      direction.distance,
     )
     tree.update({
       camera,
@@ -366,7 +384,12 @@ export function createWinterScene(
   return {
     tier,
     snapshot() {
-      return { view: orbit.snapshot(), origin: launchPoint, elapsed }
+      return {
+        manual: director.sample(elapsed).owner === 'manual',
+        view: orbit.snapshot(),
+        origin: launchPoint,
+        elapsed,
+      }
     },
     setSafeBand(value: SafeBand) {
       if (
@@ -426,8 +449,22 @@ export function createWinterScene(
         ]
         tree.launch(...launchPoint)
       }
+      if (
+        options.director &&
+        (!immediate || director.sample(elapsed).owner === 'director')
+      ) {
+        director.replay()
+        orbit.restore({ yaw: 0.14, pitch: 0.135, zoom: 1 })
+      }
       elapsed = immediate ? formationDuration : 0
       setForming(!immediate)
+      requestFrame()
+    },
+    setDirector(value: boolean) {
+      if (!value && director.sample(elapsed).owner === 'director')
+        orbit.restore({ ...orbit.snapshot(), zoom: 1 })
+      options.director = value
+      director.setEnabled(value)
       requestFrame()
     },
     setAutoRotate(value: boolean) {
@@ -437,6 +474,8 @@ export function createWinterScene(
     setReducedMotion(value: boolean) {
       reduced = value
       if (value) {
+        if (director.sample(elapsed).owner === 'director')
+          orbit.restore({ ...orbit.snapshot(), zoom: 1 })
         elapsed = formationDuration
         setForming(false)
       }

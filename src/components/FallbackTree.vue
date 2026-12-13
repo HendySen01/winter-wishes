@@ -6,6 +6,7 @@ import type { SafeBand } from '../scene/framing'
 import type { AvailableTemplate } from '../art/templates'
 
 const props = defineProps<{
+  topper: import('../draft/model').TopperId
   variant: AvailableTemplate['fallback']
   band?: SafeBand
   settings: SceneSettings
@@ -141,7 +142,7 @@ const position = computed(
         <circle cx="81" cy="266" r="5" />
       </g>
       <g
-        v-if="variant === 'crystal-illustration'"
+        v-if="topper === 'snowflake'"
         transform="translate(140 34)"
         :fill="settings.treeSecondary"
       >
@@ -153,16 +154,18 @@ const position = computed(
         />
       </g>
       <path
-        v-else-if="variant === 'heart-illustration'"
+        v-else-if="topper === 'heart'"
         d="M140 56 C127 45 108 30 119 19 Q129 9 140 22 Q151 9 161 19 C172 30 153 45 140 56"
         :stroke="settings.treeSecondary"
         :fill="settings.treePrimary"
         style="filter: drop-shadow(0 0 6px #ff89ae)"
       />
       <path
-        v-else
+        v-else-if="topper === 'open-star'"
         d="m140 13 6 14 16 1-12 10 4 16-14-8-14 8 4-16-12-10 16-1Z"
-        :fill="themes[settings.theme].star"
+        fill="none"
+        :stroke="themes[settings.theme].star"
+        stroke-width="3"
       />
     </svg>
   </div>
