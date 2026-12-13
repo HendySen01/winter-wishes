@@ -32,6 +32,7 @@ export default {
     preset0: '冬日祝愿',
     preset1: '温柔告白',
     preset2: '写给自己',
+    codePoints: '个 Unicode 码点',
     plain: '纯文本 · 来信中可读完整诗句',
     tops: {
       auto: '跟随模板',

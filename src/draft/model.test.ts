@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   cardText,
+  currentVerse,
+  normalizePoem,
+  normalizeShow,
   defaultCard,
   defaultDraft,
   defaultScene,
@@ -154,5 +157,32 @@ describe('versioned wish draft', () => {
     expect(layoutPhotos(next)).toEqual(layoutPhotos(original))
     expect(moveMemory(moved, moved[0].id, -1)).toBe(moved)
     expect(resolveMemories(memories, () => undefined)).toEqual([])
+  })
+})
+
+describe('poetry and narrative text', () => {
+  it.each(['a', '冬', '🎄', 'a❄️🌠雪', '👩‍💻'])(
+    'shares the draft code point limit for %s',
+    (chunk) => {
+      const text = chunk.repeat(321)
+      const result = normalizePoem(text)
+      expect(Array.from(result)).toHaveLength(320)
+      expect(result).toBe(Array.from(text).slice(0, 320).join(''))
+      expect(normalizeShow({ poem: text }).poem).toBe(result)
+    },
+  )
+  it('keeps the final surrogate pair whole and counts joined emoji by code point', () => {
+    expect(normalizePoem('雪'.repeat(319) + '🎄x')).toBe(
+      '雪'.repeat(319) + '🎄',
+    )
+    expect(normalizePoem('a'.repeat(317) + '👩‍💻x')).toBe('a'.repeat(317) + '👩‍💻')
+    expect(normalizePoem('<script>\r\n&')).toBe('<script>\n&')
+  })
+  it('gives each sentence the same box regardless of the preceding wrap', () => {
+    const rows = ['初雪', 'winter '.repeat(20), '愿你安好']
+    const text = rows.join('\n')
+    expect([1, 2, 3].map((n) => currentVerse(text, n))).toEqual(rows)
+    expect(currentVerse('雪\n\n光', 3)).toBe('光')
+    expect(currentVerse(' ', 1)).toBe('')
   })
 })

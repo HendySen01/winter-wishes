@@ -1520,6 +1520,9 @@ body {
   outline: 1px solid #a87853;
   outline-offset: 2px;
 }
+.letter-paper .poem {
+  color: #653643;
+}
 .letter-scroll p {
   margin: 0 0 10px;
   line-height: 1.65;
@@ -2078,7 +2081,7 @@ body {
   display: block;
   animation: verse-in 0.45s both;
 }
-.verse span:nth-child(2) {
+.verse .second-verse {
   color: #f6a9b9;
 }
 @keyframes verse-in {

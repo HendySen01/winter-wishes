@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   cardLimits,
   cardText,
   poemLimit,
+  normalizePoem,
   type ShowSettings,
 } from '../draft/model'
 import type { CardField, CardSettings } from '../draft/model'
@@ -20,6 +22,17 @@ const emit = defineEmits<{
   reset: []
 }>()
 const { t } = useI18n()
+const poemField = ref<HTMLTextAreaElement>()
+// v-model defers commits until the IME finishes composing.
+const poemText = computed({
+  get: () => props.show.poem,
+  set(value: string) {
+    const poem = normalizePoem(value)
+    // At the limit the draft can be unchanged, so Vue may skip the DOM patch.
+    if (value !== poem && poemField.value) poemField.value.value = poem
+    emit('show', { poem })
+  },
+})
 const fields = ['title', 'subtitle', 'recipient', 'signature'] as const
 function placeholder(field: (typeof fields)[number]) {
   if (field === 'title') return t('scene.defaultTitle')
@@ -99,13 +112,15 @@ function placeholder(field: (typeof fields)[number]) {
         >{{ t('art.plain')
         }}<textarea
           name="poem"
-          :maxlength="poemLimit"
+          ref="poemField"
+          v-model="poemText"
           rows="5"
-          :value="show.poem"
-          @input="
-            emit('show', { poem: ($event.target as HTMLTextAreaElement).value })
-          "
+          aria-describedby="poem-count"
         />
+        <small id="poem-count"
+          >{{ Array.from(show.poem).length }} / {{ poemLimit }}
+          {{ t('art.codePoints') }}</small
+        >
       </label>
     </template>
   </fieldset>

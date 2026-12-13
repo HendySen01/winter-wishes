@@ -117,13 +117,22 @@ export const toppers = [
 ] as const
 export type TopperId = Exclude<(typeof toppers)[number], 'auto'>
 export const poemLimit = 320
+export function normalizePoem(value: unknown) {
+  return plain(value, poemLimit)
+}
+
+export function currentVerse(text: string, revealed: number) {
+  const sentences = text.split('\n').filter((line) => line.trim())
+  return sentences[Math.min(revealed, sentences.length) - 1] ?? ''
+}
+
 export function normalizeShow(input: unknown) {
   const raw = object(input)
   return {
     director: raw.director === true,
     narrative: raw.narrative === true,
     poetry: raw.poetry === true,
-    poem: plain(raw.poem, poemLimit),
+    poem: normalizePoem(raw.poem),
     topper: toppers.find((id) => id === raw.topper) ?? 'auto',
   }
 }

@@ -31,6 +31,7 @@ export default {
     preset0: 'Winter',
     preset1: 'For you',
     preset2: 'For myself',
+    codePoints: 'Unicode code points',
     plain: 'Plain text · read the full poem in the letter',
     tops: {
       auto: 'Template',

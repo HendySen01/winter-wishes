@@ -49,6 +49,7 @@ import { useLocalizedDocument } from './i18n'
 import type { WinterScene, SceneSnapshot } from './scene/winterScene'
 import {
   cardText,
+  currentVerse,
   constrainRange,
   defaultCard,
   defaultDraft,
@@ -146,6 +147,7 @@ const poemPreview = computed(() => {
 const verse = computed(
   () => poem.value || cardText(draft.value.card.message, t('art.verse')),
 )
+const activeVerse = computed(() => currentVerse(verse.value, lines.value))
 const composition = computed(() => draft.value.art.composition)
 const stageSize = shallowRef({ width: 0, height: 0 })
 const cinemaSplit = computed(() =>
@@ -926,13 +928,12 @@ onUnmounted(() => {
                 ? t('gift.recipient', { name: draft.card.recipient })
                 : t('art.opening')
             }}</span>
-            <template v-else
-              ><span
-                v-for="(line, i) in verse.split('\n').slice(0, lines)"
-                :key="i"
-                dir="auto"
-                >{{ line }}</span
-              ></template
+            <span
+              v-else
+              :key="activeVerse"
+              :class="{ 'second-verse': lines === 2 }"
+              dir="auto"
+              >{{ activeVerse }}</span
             >
           </div>
           <template v-if="cinemaSplit && (canExplore || staged)">
