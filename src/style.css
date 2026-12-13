@@ -2112,3 +2112,54 @@ body {
     transition: none;
   }
 }
+.surprise {
+  width: min(86vw, 390px);
+  max-height: 76vh;
+  overflow: auto;
+  margin: auto;
+  color: #ffebd1;
+  background: radial-gradient(ellipse at top, #482937, #201622 75%);
+  border: 1px solid #ebc58d85;
+  border-radius: 24px;
+  text-align: center;
+  padding: clamp(20px, 5vw, 38px);
+  overflow-wrap: anywhere;
+}
+.surprise::backdrop {
+  background: #0d0914b8;
+}
+.surprise h2 {
+  font-size: 1.4rem;
+  font-weight: 500;
+}
+.surprise p {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  color: #ffefdf;
+}
+.surprise button {
+  margin: 12px auto 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .surprise[open] {
+    animation: unwrap 0.42s ease-out;
+  }
+  @keyframes unwrap {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+    }
+  }
+}
+.still-magic {
+  position: absolute;
+  left: 50%;
+  bottom: 26%;
+  transform: translateX(-50%);
+  padding: 8px 15px;
+  color: #fff0d6;
+  background: #231922ee;
+  border-radius: 20px;
+  text-align: center;
+  pointer-events: none;
+}

@@ -4,7 +4,9 @@ import { chooseQuality } from './quality'
 import type { QualityPreference } from './quality'
 import { createStardust } from './stardust'
 import { formationAt } from './formation'
-import { createOrbit } from './orbit'
+import { createMagic } from './magic'
+import type { MagicSettings } from '../draft/model'
+import { createOrbit, type OrbitTarget } from './orbit'
 import { createPhotoAnchors } from './photos'
 import { calculateFraming } from './framing'
 import type { SafeBand } from './framing'
@@ -24,6 +26,9 @@ export interface SceneSnapshot {
   elapsed: number
 }
 interface SceneOptions {
+  magic: MagicSettings
+  onSurprise: () => void
+  onStill: (target: 'branch' | 'top') => void
   director: boolean
   topper: TopperId
   onDirection: (value: Direction) => void
@@ -153,13 +158,57 @@ export function createWinterScene(
     options.director,
     options.snapshot?.manual,
   )
+  function buildMagic(value: MagicSettings) {
+    return value.gift || value.trail || value.ornaments
+      ? createMagic(
+          value,
+          tier,
+          options.template.id,
+          options.topper,
+          tree,
+          scene,
+          camera,
+          photos,
+          options.onSurprise,
+        )
+      : undefined
+  }
+  let magic = buildMagic(options.magic)
   const orbit = createOrbit(
     surface,
     requestFrame,
     {
       takeOver: director.takeOver,
       pick,
-      open: options.onPhotoOpen,
+      open(target, x, y) {
+        if (target.startsWith('photo:')) options.onPhotoOpen(target.slice(6))
+        else if (magic && target === 'gift') magic.trigger('gift')
+        else if (target === 'branch' || target === 'top' || target === 'dust') {
+          const rect = surface.getBoundingClientRect()
+          if (
+            magic?.trigger(target, x - rect.left, y - rect.top) &&
+            reduced &&
+            target !== 'dust'
+          )
+            options.onStill(target)
+        }
+      },
+      trail(x, y) {
+        if (
+          !magic ||
+          !options.magic.trail ||
+          viewing ||
+          sealed ||
+          lost ||
+          document.hidden
+        )
+          return
+        const rect = surface.getBoundingClientRect()
+        magic.move(x - rect.left, y - rect.top)
+      },
+      leave() {
+        magic?.leave()
+      },
     },
     fit,
   )
@@ -168,7 +217,7 @@ export function createWinterScene(
   function fit(pitch: number) {
     if (cached?.pitch === pitch) return cached.view
     const view = calculateFraming(
-      [...tree.rings, ...photos.frameRings],
+      [...tree.rings, ...photos.frameRings, ...(magic?.rings ?? [])],
       width,
       height,
       band ?? { top: 0, bottom: height },
@@ -190,17 +239,19 @@ export function createWinterScene(
     return view
   }
 
-  function pick(x: number, y: number) {
+  function pick(x: number, y: number): OrbitTarget | undefined {
     if (viewing || sealed || lost || elapsed < timeline.pickAt) return
     const rect = surface.getBoundingClientRect()
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
       return
-    return photos.pick(
+    const photo = photos.pick(
       camera,
       ((x - rect.left) / rect.width) * 2 - 1,
       1 - ((y - rect.top) / rect.height) * 2,
       tree.blockers(),
     )
+    if (photo) return `photo:${photo}`
+    return magic?.pick(x - rect.left, y - rect.top)
   }
 
   surface.addEventListener(
@@ -227,6 +278,8 @@ export function createWinterScene(
   }
 
   function suspend() {
+    magic?.cancel()
+    orbit.cancel()
     cancelAnimationFrame(frame)
     frame = 0
     lastFrame = 0
@@ -284,10 +337,21 @@ export function createWinterScene(
     photos.animate(elapsed)
     scene.updateMatrixWorld()
     camera.updateMatrixWorld()
+    magic?.update(
+      dt,
+      phases.complete && !viewing,
+      reduced,
+      width,
+      height,
+      renderer.getPixelRatio(),
+    )
     const hovered =
       mouse && !orbit.interacting() ? pick(mouse.x, mouse.y) : undefined
-    photos.hover(hovered)
-    surface.classList.toggle('has-photo', Boolean(hovered))
+    photos.hover(hovered?.startsWith('photo:') ? hovered.slice(6) : undefined)
+    surface.classList.toggle(
+      'has-photo',
+      Boolean(hovered && hovered !== 'dust'),
+    )
     try {
       renderer.render(scene, camera)
       if (shaderFailed) throw new Error('WebGL shader linking failed')
@@ -339,6 +403,8 @@ export function createWinterScene(
   function releaseGpu() {
     if (resourcesReleased) return
     resourcesReleased = true
+    magic?.dispose()
+    magic = undefined
     photos.dispose()
     tree.dispose()
     renderer.dispose()
@@ -408,6 +474,26 @@ export function createWinterScene(
       if (sealed) suspend()
       else requestFrame()
     },
+    illuminate(name: 'top' | 'branch') {
+      magic?.trigger(name)
+      requestFrame()
+    },
+    setMagic(value: MagicSettings) {
+      const old = options.magic
+      options.magic = value
+      if (
+        lost ||
+        disposed ||
+        (old.gift === value.gift &&
+          old.trail === value.trail &&
+          old.ornaments === value.ornaments)
+      )
+        return
+      magic?.dispose()
+      magic = buildMagic(value)
+      cached = undefined
+      requestFrame()
+    },
     setSettings(value: SceneSettings) {
       if (tree.settings.treeScale !== value.treeScale) cached = undefined
       tree.setSettings(value)
@@ -422,6 +508,7 @@ export function createWinterScene(
     },
     setViewer(active: boolean, id?: string) {
       if (viewing !== active) orbit.hold(active)
+      if (active) magic?.cancel()
       viewing = active
       mouse = undefined
       photos.hide(id)
@@ -437,6 +524,8 @@ export function createWinterScene(
         )
     },
     replay(immediate = false, origin?: DOMRect) {
+      magic?.reset()
+      orbit.cancel()
       if (tree.launch) {
         const rect = surface.getBoundingClientRect()
         launchPoint = [
@@ -472,6 +561,7 @@ export function createWinterScene(
       requestFrame()
     },
     setReducedMotion(value: boolean) {
+      magic?.cancel()
       reduced = value
       if (value) {
         if (director.sample(elapsed).owner === 'director')

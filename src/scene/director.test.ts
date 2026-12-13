@@ -89,7 +89,15 @@ describe('one clock for direction and formation', () => {
 })
 describe('persistent presentation', () => {
   it('leaves old gifts opt-in and ignores runtime data', () => {
+    const magic = {
+      trail: false,
+      gift: false,
+      ornaments: false,
+      title: '',
+      blessing: '',
+    }
     expect(normalizeDraft({ version: 1 }).show).toEqual({
+      magic,
       director: false,
       narrative: false,
       poetry: false,
@@ -110,6 +118,7 @@ describe('persistent presentation', () => {
       },
     }).show
     expect(show).toEqual({
+      magic,
       director: false,
       narrative: true,
       topper: 'auto',

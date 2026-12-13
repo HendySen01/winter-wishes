@@ -26,13 +26,52 @@ function setup() {
   const surface = new Surface()
   const open = vi.fn()
   const orbit = createOrbit(surface as unknown as HTMLElement, vi.fn(), {
-    pick: () => 'front',
+    pick: () => 'photo:front',
     open,
   })
   return { surface, orbit, open }
 }
 
 describe('photo and orbit gestures', () => {
+  it('rejects cancelled, stale, multi-touch and changed magic targets', () => {
+    const surface = new Surface(),
+      open = vi.fn(),
+      trail = vi.fn()
+    let visiblePhoto = false
+    const orbit = createOrbit(surface as unknown as HTMLElement, vi.fn(), {
+      pick: () => (visiblePhoto ? 'photo:gift' : 'gift'),
+      open,
+      trail,
+    })
+    const down = () => surface.pointer('pointerdown', 20, 10)
+    const up = () => surface.pointer('pointerup', 20, 10)
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      down()
+      surface.pointer(type, 20, 10)
+      up()
+    }
+    down()
+    orbit.cancel()
+    up()
+    down()
+    surface.pointer('pointerdown', 40, 10, 2)
+    surface.pointer('pointermove', 45, 10, 2)
+    surface.pointer('pointerup', 45, 10, 2)
+    up()
+    expect(trail).not.toHaveBeenCalled()
+    down()
+    visiblePhoto = true
+    up()
+    expect(open).not.toHaveBeenCalled()
+    down()
+    up()
+    expect(open).toHaveBeenCalledExactlyOnceWith('photo:gift', 20, 10)
+    orbit.dispose()
+    down()
+    up()
+    expect(open).toHaveBeenCalledOnce()
+  })
+
   it('hands the current directed distance to a drag without snapping', () => {
     const surface = new Surface()
     const takeOver = vi.fn()
@@ -64,7 +103,7 @@ describe('photo and orbit gestures', () => {
     surface.pointer('pointerdown', 120, 120)
     surface.pointer('pointermove', 122, 123)
     surface.pointer('pointerup', 122, 123)
-    expect(open).toHaveBeenCalledExactlyOnceWith('front')
+    expect(open).toHaveBeenCalledExactlyOnceWith('photo:front', 122, 123)
     surface.pointer('pointerdown', 120, 120)
     surface.pointer('pointermove', 150, 140)
     surface.pointer('pointerup', 120, 120)

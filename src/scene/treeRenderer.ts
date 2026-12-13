@@ -7,6 +7,9 @@ import type { layoutPhotos } from './photos'
 
 export interface TreeRenderer {
   launch?(x: number, y: number): void
+  topperY?: number
+  pulseTop?(intensity: number): void
+  nativeTopCount?: number
   root: Group
   environment: Group
   rings: readonly Ring[]

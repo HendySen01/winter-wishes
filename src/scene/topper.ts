@@ -57,6 +57,7 @@ export function createIceBatch(
 }
 interface Topper {
   root: Group | Points | InstancedMesh
+  pulse?(intensity: number): void
   anchor: number
   rings: Ring[]
   resize?: (dpr: number, height: number) => void
@@ -129,6 +130,9 @@ function createTopper(id: Exclude<TopperId, 'none'>, tier: Quality): Topper {
   root.frustumCulled = false
   return {
     root,
+    pulse(value) {
+      uniforms.pulse.value += 0.09 * value
+    },
     anchor: heartCenter,
     rings: ringsFor(root.geometry.attributes.position, 0.09),
     set(settings) {
@@ -164,8 +168,14 @@ export function withTopper(
   tier: Quality,
   batched = false,
 ): TreeRenderer {
-  if (id === 'none' || (batched && id === 'snowflake')) return tree
+  if (id === 'none') return tree
+  if (batched && id === 'snowflake') {
+    tree.topperY = flakeY
+    return tree
+  }
   const top = createTopper(id, tier)
+  tree.topperY = top.anchor
+  tree.pulseTop = top.pulse
   top.root.name = id
   tree.root.add(top.root)
   top.set(tree.settings)

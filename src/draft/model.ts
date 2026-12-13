@@ -126,9 +126,21 @@ export function currentVerse(text: string, revealed: number) {
   return sentences[Math.min(revealed, sentences.length) - 1] ?? ''
 }
 
+export function normalizeMagic(input: unknown) {
+  const raw = object(input)
+  return {
+    trail: raw.trail === true,
+    gift: raw.gift === true,
+    ornaments: raw.ornaments === true,
+    title: plain(raw.title, 40),
+    blessing: plain(raw.blessing, 320),
+  }
+}
+export type MagicSettings = ReturnType<typeof normalizeMagic>
 export function normalizeShow(input: unknown) {
   const raw = object(input)
   return {
+    magic: normalizeMagic(raw.magic),
     director: raw.director === true,
     narrative: raw.narrative === true,
     poetry: raw.poetry === true,

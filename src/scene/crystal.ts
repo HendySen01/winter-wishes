@@ -117,6 +117,7 @@ export function createCrystal(
         glow.launchPoint.value.set(x, y)
       },
       layoutPhotos: (photos) => layoutPhotos(photos, [], iceRadius),
+      nativeTopCount: topperCount,
       blockers: () => blockers,
       resize(dpr, height) {
         glow.pixels.value =

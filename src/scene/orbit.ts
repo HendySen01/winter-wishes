@@ -8,10 +8,13 @@ const maxZoom = 1.65
 const tau = Math.PI * 2
 const clamp = MathUtils.clamp
 
+export type OrbitTarget = `photo:${string}` | 'gift' | 'top' | 'branch' | 'dust'
 interface OrbitSelection {
   takeOver?(): void
-  pick(x: number, y: number): string | undefined
-  open(id: string): void
+  pick(x: number, y: number): OrbitTarget | undefined
+  open(id: OrbitTarget, x: number, y: number): void
+  trail?(x: number, y: number): void
+  leave?(): void
 }
 
 export function createOrbit(
@@ -34,7 +37,15 @@ export function createOrbit(
   let previousMove = 0
   let resetting = false
   let held = false
-  let gesture: { x: number; y: number; id?: string; moved: boolean } | undefined
+  let gesture:
+    | {
+        x: number
+        y: number
+        id?: OrbitTarget
+        moved: boolean
+        multi?: boolean
+      }
+    | undefined
 
   function stopMotion() {
     resetting = false
@@ -61,7 +72,10 @@ export function createOrbit(
             : undefined,
         moved: false,
       }
-    } else if (gesture) gesture.moved = true
+    } else if (gesture) {
+      gesture.moved = gesture.multi = true
+      selection.leave?.()
+    }
     resetting = false
     surface.setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -74,6 +88,12 @@ export function createOrbit(
 
   function pointerMove(event: PointerEvent) {
     const previous = pointers.get(event.pointerId)
+    if (
+      !held &&
+      ((!pointers.size && event.pointerType === 'mouse') ||
+        (previous && pointers.size === 1 && gesture && !gesture.multi))
+    )
+      selection.trail?.(event.clientX, event.clientY)
     if (!previous || !gesture) return
     const distance = Math.hypot(
       event.clientX - gesture.x,
@@ -107,6 +127,7 @@ export function createOrbit(
 
   function pointerEnd(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return
+    selection.leave?.()
     if (event.type !== 'pointerup' || event.timeStamp - previousMove > 85) {
       yawVelocity = 0
       pitchVelocity = 0
@@ -123,12 +144,15 @@ export function createOrbit(
         Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 7 &&
         tap.id === selection.pick(event.clientX, event.clientY)
       )
-        selection.open(tap.id)
+        selection.open(tap.id, event.clientX, event.clientY)
     }
     invalidate()
   }
 
   const { signal } = listeners
+  surface.addEventListener('pointerleave', () => selection.leave?.(), {
+    signal,
+  })
   surface.addEventListener('pointerdown', pointerDown, { signal })
   surface.addEventListener('pointermove', pointerMove, { signal })
   surface.addEventListener('pointerup', pointerEnd, { signal })
@@ -138,6 +162,7 @@ export function createOrbit(
     'wheel',
     (event) => {
       if (held) return
+      if (gesture) gesture.moved = true
       event.preventDefault()
       const units =
         event.deltaMode === 1
@@ -187,6 +212,12 @@ export function createOrbit(
   )
 
   return {
+    cancel() {
+      const was = held
+      this.hold(true)
+      held = was
+      selection.leave?.()
+    },
     snapshot() {
       return { yaw, pitch, zoom }
     },

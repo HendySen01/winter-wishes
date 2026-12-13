@@ -193,8 +193,37 @@ watch(
 )
 watch(photos, (value) => scene?.setPhotos(value))
 const overlay = shallowRef<
-  { kind: 'photo'; id: string; origin?: DOMRect } | { kind: 'letter' }
+  | { kind: 'photo'; id: string; origin?: DOMRect }
+  | { kind: 'letter' }
+  | { kind: 'surprise' }
 >()
+const magic = computed(() => draft.value.show.magic)
+const opened = ref(false)
+const sparkle = ref('')
+let sparkleTimer: ReturnType<typeof setTimeout> | undefined
+function announce(target: 'branch' | 'top') {
+  clearTimeout(sparkleTimer)
+  sparkle.value = target
+  sparkleTimer = setTimeout(() => (sparkle.value = ''), 1100)
+}
+watch(magic, (value) => {
+  scene?.setMagic(value)
+  if (!value.gift) opened.value = false
+})
+function surprise(fromTree = false) {
+  if (!canExplore.value || forming.value || overlay.value || !magic.value.gift)
+    return
+  restoreFocus = fromTree
+    ? surface.value
+    : (document.activeElement as HTMLElement)
+  opened.value = true
+  overlay.value = { kind: 'surprise' }
+  scene?.setViewer(true)
+}
+function illuminate(target: 'branch' | 'top') {
+  if (!fallback.value && !reduced.value) scene?.illuminate(target)
+  announce(target)
+}
 const viewer = computed(() =>
   overlay.value?.kind === 'photo' ? overlay.value : undefined,
 )
@@ -372,6 +401,7 @@ async function edit() {
 async function leaveEditor(next: 'scene' | 'preview') {
   player.pause(true)
   configureMusic()
+  if (next === 'preview') opened.value = false
   if (next === 'preview' && forming.value) skipFormation()
   mode.value = next
   await nextTick()
@@ -459,6 +489,8 @@ function resetCard() {
 }
 function resetAll() {
   if (importing.value || audioBusy.value) return
+  opened.value = false
+  sparkle.value = ''
   replacePhotos(samplePhotos)
   removeTrack()
   draft.value = defaultDraft()
@@ -546,6 +578,8 @@ function cancelOpening() {
 }
 
 function startGift() {
+  opened.value = false
+  sparkle.value = ''
   cancelOpening()
   player.pause(true)
   configureMusic()
@@ -607,6 +641,8 @@ function skipFormation() {
 }
 
 function replayScene() {
+  opened.value = false
+  sparkle.value = ''
   if (mode.value === 'gift') {
     giftStage.value = nextGiftStage(giftStage.value, 'replay')
   }
@@ -713,6 +749,9 @@ async function startScene(recovering = false) {
       autoRotate: rotating.value,
       settings: draft.value.scene,
       photos: photos.value,
+      magic: magic.value,
+      onSurprise: () => surprise(true),
+      onStill: announce,
       onPhotoOpen: (id) => openPhoto(id, true),
       onContextLost() {
         available.value = false
@@ -822,6 +861,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearTimeout(sparkleTimer)
   destroyed = true
   listeners.abort()
   cancelOpening()
@@ -977,6 +1017,13 @@ onUnmounted(() => {
           />
         </div>
         <p
+          v-if="sparkle && (reduced || fallback)"
+          class="still-magic"
+          role="status"
+        >
+          {{ t('magic.' + sparkle + 'Lit') }}
+        </p>
+        <p
           class="scene-message"
           :class="{
             'visually-hidden': !message,
@@ -1080,6 +1127,40 @@ onUnmounted(() => {
               <Settings2 :size="16" aria-hidden="true" />
             </summary>
             <div class="scene-settings-panel">
+              <template
+                v-if="canExplore && !forming && (available || fallback)"
+              >
+                <button
+                  v-if="magic.gift"
+                  class="editor-button magic-open"
+                  type="button"
+                  @click="surprise()"
+                >
+                  <Gift :size="16" />{{
+                    t(opened ? 'magic.again' : 'magic.open')
+                  }}
+                </button>
+                <template v-if="magic.ornaments">
+                  <button
+                    v-if="selectedTopper(draft) !== 'none'"
+                    type="button"
+                    class="editor-button"
+                    @click="illuminate('top')"
+                  >
+                    {{ t('magic.top') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-button"
+                    @click="illuminate('branch')"
+                  >
+                    {{ t('magic.branch') }}
+                  </button>
+                  <p v-if="sparkle" role="status">
+                    {{ t('magic.' + sparkle + 'Lit') }}
+                  </p></template
+                >
+              </template>
               <SceneControls
                 class="scene-controls-compact"
                 v-bind="sceneControls"
@@ -1211,6 +1292,23 @@ onUnmounted(() => {
         @back="edit"
       />
     </Transition>
+    <dialog
+      v-if="overlay?.kind === 'surprise'"
+      class="surprise"
+      aria-labelledby="surprise-title"
+      @vue:mounted="($event.el as HTMLDialogElement).showModal()"
+      @cancel.prevent="closePhoto"
+      @keydown.esc.stop.prevent="closePhoto"
+    >
+      <Gift :size="32" aria-hidden="true" />
+      <h2 id="surprise-title">
+        {{ cardText(magic.title, t('magic.defaultTitle')) }}
+      </h2>
+      <p>{{ cardText(magic.blessing, t('magic.defaultWish')) }}</p>
+      <button type="button" class="editor-button" autofocus @click="closePhoto">
+        {{ t('magic.close') }}
+      </button>
+    </dialog>
     <WinterLetter
       v-if="overlay?.kind === 'letter'"
       :card="draft.card"

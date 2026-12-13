@@ -1,6 +1,24 @@
 import type en from './en'
 
 export default {
+  magic: {
+    name: '魔法互动',
+    trail: '指尖星尘',
+    ornaments: '互动装饰',
+    gift: '隐藏礼盒',
+    title: '礼盒标题',
+    blessing: '专属祝福',
+    defaultTitle: '枝头的小秘密',
+    defaultWish: '愿每个漫长的冬夜，都有一盏灯在等你回家。',
+    open: '打开隐藏礼盒',
+    again: '重读隐藏祝福',
+    close: '关闭',
+    hint: '成树后点枝间礼盒，或从场景设置打开。祝福仅在视觉上隐藏，所有访客均可阅读。',
+    branch: '点亮枝间吊坠',
+    top: '点亮树顶',
+    branchLit: '吊坠泛起一圈柔光。',
+    topLit: '树顶闪着微光。',
+  },
   meta: {
     title: 'Winter Wishes — 圣诞心愿',
     description: '一点冬日魔法，只为你而来。由点点星光构成的可交互 3D 圣诞树。',

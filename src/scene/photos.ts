@@ -339,6 +339,14 @@ export function createPhotoAnchors(
     hide(id: string | undefined) {
       hidden = id
     },
+    obstruction(
+      camera: PerspectiveCamera,
+      x: number,
+      y: number,
+      blockers: Object3D[],
+    ) {
+      return hits(camera, x, y, blockers, true)[0]
+    },
     pick(
       camera: PerspectiveCamera,
       x: number,

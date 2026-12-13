@@ -9,8 +9,14 @@ const params = new URLSearchParams(location.search)
 const template = availableTemplate(params.get('template'))
 const initialDraft = template
   ? selectTemplate(defaultDraft(), template.id, 'defaults')
-  : undefined
+  : defaultDraft()
 if (initialDraft && template)
   initialDraft.art.composition = template.defaultComposition
+if (params.get('magic') === 'demo')
+  Object.assign(initialDraft.show.magic, {
+    gift: true,
+    trail: true,
+    ornaments: true,
+  })
 const visitorOnly = params.get('view') === 'gift'
 createApp(App, { visitorOnly, initialDraft }).use(i18n).mount('#app')

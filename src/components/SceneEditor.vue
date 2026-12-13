@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import { computed, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { themes, toppers, type ShowSettings } from '../draft/model'
+import {
+  normalizeMagic,
+  themes,
+  toppers,
+  type ShowSettings,
+} from '../draft/model'
 import type {
   SceneColor,
   SceneFlag,
@@ -12,7 +18,11 @@ import EditorRange from './EditorRange.vue'
 import { resolveTemplate, templates } from '../art/templates'
 import type { ArtSettings, Composition, TemplateId } from '../art/templates'
 
-defineProps<{ scene: SceneSettings; art: ArtSettings; show: ShowSettings }>()
+const props = defineProps<{
+  scene: SceneSettings
+  art: ArtSettings
+  show: ShowSettings
+}>()
 const emit = defineEmits<{
   show: [patch: Partial<ShowSettings>]
   change: [patch: Partial<SceneSettings>]
@@ -21,6 +31,23 @@ const emit = defineEmits<{
   composition: [value: Composition]
   reset: []
 }>()
+const titleField = ref<HTMLInputElement>()
+const blessingField = ref<HTMLTextAreaElement>()
+function magicText(
+  key: 'title' | 'blessing',
+  field: Ref<HTMLInputElement | HTMLTextAreaElement | undefined>,
+) {
+  return computed({
+    get: () => props.show.magic[key],
+    set(value: string) {
+      const magic = normalizeMagic({ ...props.show.magic, [key]: value })
+      if (field.value && value !== magic[key]) field.value.value = magic[key]
+      emit('show', { magic })
+    },
+  })
+}
+const giftTitle = magicText('title', titleField)
+const blessing = magicText('blessing', blessingField)
 const { t, locale } = useI18n()
 const planning = Object.values(templates).filter(
   (item) => item.status === 'planned',
@@ -145,6 +172,43 @@ const sections: {
       />{{ t('art.director') }}</label
     >
     <p class="template-planning">{{ t('art.showHint') }}</p>
+  </fieldset>
+  <fieldset class="editor-fieldset">
+    <legend>{{ t('magic.name') }}</legend>
+    <label
+      v-for="key in ['trail', 'ornaments', 'gift'] as const"
+      :key="key"
+      class="show-check"
+      ><input
+        type="checkbox"
+        :name="'magic-' + key"
+        :checked="show.magic[key]"
+        @change="
+          emit('show', { magic: { ...show.magic, [key]: !show.magic[key] } })
+        "
+      />{{ t('magic.' + key) }}</label
+    >
+    <template v-if="show.magic.gift">
+      <label class="editor-text"
+        >{{ t('magic.title')
+        }}<input
+          name="magic-title"
+          ref="titleField"
+          v-model="giftTitle"
+          :placeholder="t('magic.defaultTitle')"
+      /></label>
+      <label class="editor-text"
+        >{{ t('magic.blessing')
+        }}<textarea
+          name="magic-blessing"
+          ref="blessingField"
+          v-model="blessing"
+          rows="3"
+          :placeholder="t('magic.defaultWish')"
+        />
+      </label>
+      <p class="template-planning">{{ t('magic.hint') }}</p></template
+    >
   </fieldset>
   <fieldset class="editor-fieldset">
     <legend>{{ t('editor.theme') }}</legend>

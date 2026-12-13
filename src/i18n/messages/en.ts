@@ -1,4 +1,23 @@
 export default {
+  magic: {
+    name: 'Magic interactions',
+    trail: 'Fingertip stardust',
+    ornaments: 'Living ornaments',
+    gift: 'Hidden gift',
+    title: 'Gift title',
+    blessing: 'Private wish',
+    defaultTitle: 'A little secret',
+    defaultWish:
+      'May you always find a light waiting for you, even on the longest night.',
+    open: 'Open hidden gift',
+    again: 'Read again',
+    close: 'Close',
+    hint: 'After the tree appears, tap the parcel or open it in scene settings. The wish is visible to everyone with the gift.',
+    branch: 'Light the pendant',
+    top: 'Light the treetop',
+    branchLit: 'The pendant glows softly.',
+    topLit: 'The treetop sparkles.',
+  },
   meta: {
     title: 'Winter Wishes — Christmas Wishes',
     description:
