@@ -13,6 +13,7 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three'
+import type { observeText } from './textMask'
 import type { MagicSettings, TopperId } from '../draft/model'
 import type { TemplateId } from '../art/templates'
 import type { Quality } from './config'
@@ -149,6 +150,7 @@ export function createMagic(
   camera: PerspectiveCamera,
   photos: ReturnType<typeof createPhotoAnchors>,
   open: () => void,
+  mask?: ReturnType<typeof observeText>,
 ) {
   const engine = createEngine()
   const profile = branches[id]
@@ -326,16 +328,16 @@ export function createMagic(
         }
         return name
       }
-      if (settings.trail && !reduced) return 'dust'
+      if (settings.trail && !reduced && !mask?.blocks(x, y)) return 'dust'
     },
     trigger: engine.trigger,
     move(x: number, y: number) {
       if (!enabled || !batch || !settings.trail || reduced) return
-      if (x < 0 || y < 0 || x > w || y > h) {
+      if (x < 0 || y < 0 || x > w || y > h || mask?.blocks(x, y)) {
         previous = false
         return
       }
-      if (previous) {
+      if (previous && !mask?.blocks(x, y, px, py)) {
         const dx = x - px,
           dy = y - py
         const n = Math.min(
@@ -367,6 +369,7 @@ export function createMagic(
     },
     dispose() {
       cancel()
+      mask?.dispose()
       engine.dispose()
       batch?.dispose()
       for (const { sprite } of anchors.values())

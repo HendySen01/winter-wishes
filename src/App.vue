@@ -195,7 +195,7 @@ watch(photos, (value) => scene?.setPhotos(value))
 const overlay = shallowRef<
   | { kind: 'photo'; id: string; origin?: DOMRect }
   | { kind: 'letter' }
-  | { kind: 'surprise' }
+  | { kind: 'surprise'; first: boolean }
 >()
 const magic = computed(() => draft.value.show.magic)
 const opened = ref(false)
@@ -210,14 +210,18 @@ watch(magic, (value) => {
   scene?.setMagic(value)
   if (!value.gift) opened.value = false
 })
+function showSurprise(dialog: HTMLDialogElement) {
+  dialog.showModal()
+  dialog.querySelector('h2')?.focus({ preventScroll: true })
+}
 function surprise(fromTree = false) {
   if (!canExplore.value || forming.value || overlay.value || !magic.value.gift)
     return
   restoreFocus = fromTree
     ? surface.value
     : (document.activeElement as HTMLElement)
+  overlay.value = { kind: 'surprise', first: !opened.value }
   opened.value = true
-  overlay.value = { kind: 'surprise' }
   scene?.setViewer(true)
 }
 function illuminate(target: 'branch' | 'top') {
@@ -749,6 +753,7 @@ async function startScene(recovering = false) {
       autoRotate: rotating.value,
       settings: draft.value.scene,
       photos: photos.value,
+      heading: heading.value,
       magic: magic.value,
       onSurprise: () => surprise(true),
       onStill: announce,
@@ -1296,16 +1301,32 @@ onUnmounted(() => {
       v-if="overlay?.kind === 'surprise'"
       class="surprise"
       aria-labelledby="surprise-title"
-      @vue:mounted="($event.el as HTMLDialogElement).showModal()"
+      :class="{ 'first-reveal': overlay.first && !reduced }"
+      @vue:mounted="showSurprise($event.el as HTMLDialogElement)"
       @cancel.prevent="closePhoto"
       @keydown.esc.stop.prevent="closePhoto"
     >
-      <Gift :size="32" aria-hidden="true" />
-      <h2 id="surprise-title">
+      <svg
+        class="little-gift"
+        viewBox="0 0 48 48"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M10 25v16h28V25M24 25v16" />
+        <g class="gift-lid">
+          <path d="M7 19h34v6H7zM24 19C6 19 13 3 24 19C35 3 42 19 24 19v6" />
+        </g>
+      </svg>
+      <h2 id="surprise-title" tabindex="-1" autofocus>
         {{ cardText(magic.title, t('magic.defaultTitle')) }}
       </h2>
-      <p>{{ cardText(magic.blessing, t('magic.defaultWish')) }}</p>
-      <button type="button" class="editor-button" autofocus @click="closePhoto">
+      <p class="wish-body" tabindex="0">
+        {{ cardText(magic.blessing, t('magic.defaultWish')) }}
+      </p>
+      <button type="button" class="editor-button" @click="closePhoto">
         {{ t('magic.close') }}
       </button>
     </dialog>

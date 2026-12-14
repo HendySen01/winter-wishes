@@ -4,6 +4,7 @@ import { chooseQuality } from './quality'
 import type { QualityPreference } from './quality'
 import { createStardust } from './stardust'
 import { formationAt } from './formation'
+import { observeText } from './textMask'
 import { createMagic } from './magic'
 import type { MagicSettings } from '../draft/model'
 import { createOrbit, type OrbitTarget } from './orbit'
@@ -26,6 +27,7 @@ export interface SceneSnapshot {
   elapsed: number
 }
 interface SceneOptions {
+  heading?: HTMLElement
   magic: MagicSettings
   onSurprise: () => void
   onStill: (target: 'branch' | 'top') => void
@@ -170,6 +172,9 @@ export function createWinterScene(
           camera,
           photos,
           options.onSurprise,
+          value.trail && options.heading
+            ? observeText(options.heading, surface)
+            : undefined,
         )
       : undefined
   }
