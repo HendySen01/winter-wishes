@@ -77,7 +77,16 @@ export function createStardust(
         needles.uniforms.uPixelRatio.value *= shortPreview
         ribbonPoints.uniforms.uPixelRatio.value *= shortPreview
       },
-      update({ yaw, dt, time, reduced, phases }) {
+      update({
+        yaw,
+        dt,
+        time,
+        reduced,
+        phases,
+        spread = 0,
+        rhythm = 0,
+        driftTime = 0,
+      }) {
         snowTime += dt * appearance.settings.snowSpeed
         appearance.update(dt, reduced)
         root.scale.setScalar(appearance.settings.treeScale)
@@ -88,10 +97,17 @@ export function createStardust(
           uniforms.uReveal.value = phases.ribbon
           uniforms.uMotion.value = reduced ? 0 : 1
         }
+        for (const layer of [needles, ribbonPoints]) {
+          layer.uniforms.driftTime.value = driftTime
+          layer.uniforms.spread.value = spread
+          layer.uniforms.rhythm.value = rhythm
+        }
+        ribbon.appearance.spread.value = spread
+        ribbon.appearance.rhythm.value = rhythm
         snow.uniforms.uTime.value = reduced ? 0 : snowTime
         ribbon.reveal.value = phases.ribbon
         ribbon.time.value = time
-        ornaments.reveal.value = phases.ornaments
+        ornaments.reveal.value = phases.ornaments * Math.max(0, 1 - spread * 2)
         ornaments.mesh.visible = phases.ornaments > 0
       },
       blockers: () => (ornaments.reveal.value >= 0.91 ? [ornaments.mesh] : []),

@@ -80,7 +80,15 @@ function charm(gift: boolean, ink: string) {
   }
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
-  return new Sprite(new SpriteMaterial({ map, depthWrite: false }))
+  const material = new SpriteMaterial({ map, depthWrite: false })
+  // Match the photo shader on both the display and the raw RGBA capture.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <colorspace_fragment>',
+      'gl_FragColor = sRGBTransferOETF(gl_FragColor);',
+    )
+  }
+  return new Sprite(material)
 }
 function dustBatch(tier: Quality) {
   const pool = createPool(tier)

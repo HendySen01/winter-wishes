@@ -2221,3 +2221,65 @@ body {
   text-align: center;
   pointer-events: none;
 }
+
+.structure-actions,
+.export-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.export-tools label {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+  color: #dbc0b5;
+}
+.export-tools select {
+  background: #32212c;
+  color: #ffebd7;
+  border: 1px solid #744651;
+  border-radius: 6px;
+  padding: 5px;
+  font: inherit;
+}
+.structure-actions button,
+.export-tools .editor-button {
+  flex: 1 0 auto;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 40px;
+}
+.structure-actions .scatter:not(:disabled),
+.export-tools a {
+  background: #593342;
+  color: #ffe1bf;
+}
+.scene-export {
+  width: fit-content;
+  max-width: 90vw;
+  max-height: 88vh;
+  overflow: auto;
+  background: #21161f;
+  color: #ffe1bf;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  text-align: center;
+}
+.scene-export img {
+  display: block;
+  max-width: 78vw;
+  max-height: 58vh;
+  object-fit: contain;
+  border-radius: 7px;
+  margin: 0 auto 10px;
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+.scene-export::backdrop {
+  background: rgb(8 5 10 / 82%);
+}
+.scene-export .export-tools {
+  margin-top: 12px;
+}

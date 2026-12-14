@@ -1,3 +1,4 @@
+import { createRhythm } from './rhythm'
 import { volumeAt } from './model'
 import type { MusicSettings } from './model'
 
@@ -16,6 +17,7 @@ export function createMusicPlayer(
   change: (state: Playback) => void,
   audio = new Audio(),
 ) {
+  const rhythm = createRhythm()
   const events = new AbortController()
   audio.preload = 'none'
   let volumeAdjustable = false
@@ -54,6 +56,7 @@ export function createMusicPlayer(
   }
 
   function configure(next: string | undefined, settings: MusicSettings) {
+    rhythm.configure(settings.rhythm && settings.enabled ? next : undefined)
     if (source !== next) {
       pause()
       source = next
@@ -135,6 +138,20 @@ export function createMusicPlayer(
   )
 
   return {
+    rhythm() {
+      if (
+        disposed ||
+        state.status !== 'playing' ||
+        !state.wantsPlayback ||
+        audio.paused ||
+        audio.muted ||
+        !audio.volume ||
+        audio.seeking ||
+        audio.ended
+      )
+        return 0
+      return rhythm.sample(audio.currentTime, audio.duration, audio.volume)
+    },
     configure,
     play,
     pause,
@@ -164,6 +181,7 @@ export function createMusicPlayer(
     dispose() {
       if (disposed) return
       disposed = true
+      rhythm.configure()
       events.abort()
       pause(true)
       source = undefined

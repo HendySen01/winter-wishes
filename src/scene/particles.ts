@@ -134,6 +134,9 @@ export function createParticles(
   geometry.setAttribute('aDetail', new BufferAttribute(details, 4))
 
   const uniforms = {
+    driftTime: { value: 0 },
+    spread: { value: 0 },
+    rhythm: { value: 0 },
     uTime: { value: 0 },
     uFormation: { value: 0 },
     uReveal: { value: 0 },

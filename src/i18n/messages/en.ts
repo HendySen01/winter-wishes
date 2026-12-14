@@ -1,5 +1,23 @@
 export default {
+  capture: {
+    edge: 'Max edge',
+    busy: 'Capturing…',
+    take: 'Capture scene',
+    failed: 'Capture failed. Wait for photos or try a smaller size.',
+    scope:
+      'Local PNG of the current scene and background, without text or controls.',
+    limited: 'Reduced to fit this device.',
+    save: 'You can also press and hold the image to save it.',
+    download: 'Download PNG',
+    illustrated: 'Scatter, music lighting and PNG capture require 3D.',
+  },
   magic: {
+    scatter: 'Scatter',
+    gather: 'Gather',
+    cancel: 'Reset now',
+    still: 'Reduced motion keeps the tree together.',
+    suspended:
+      'Photos and charms are tucked away. The album is still available.',
     name: 'Magic interactions',
     trail: 'Fingertip stardust',
     ornaments: 'Living ornaments',
@@ -234,6 +252,9 @@ export default {
     },
   },
   music: {
+    rhythm: 'Light up to the music',
+    rhythmHint:
+      'For built-in and local tracks up to {minutes} minutes. Off with reduced motion or when analysis is unavailable.',
     settings: 'Background music',
     enable: 'Enable music',
     track: 'Track',

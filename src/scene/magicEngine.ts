@@ -5,23 +5,23 @@ export const budgets = {
   lite: { rate: 70, capacity: 45, life: 0.62 },
 }
 export type Spell = 'top' | 'branch' | 'gift' | 'dust'
-export function createEngine() {
+export function createEngine<Action extends string = Spell>() {
   const actions = new Map<
-    Spell,
+    Action,
     { run: (x: number, y: number) => void; delay: number; next: number }
   >()
   let time = 0,
     active = false,
     disposed = false
   return {
-    register(id: Spell, delay: number, run: (x: number, y: number) => void) {
+    register(id: Action, delay: number, run: (x: number, y: number) => void) {
       if (!disposed) actions.set(id, { delay, run, next: 0 })
     },
     update(dt: number, enabled: boolean) {
       active = enabled && !disposed
       if (active) time += dt
     },
-    trigger(id: Spell, x = 0, y = 0) {
+    trigger(id: Action, x = 0, y = 0) {
       const action = actions.get(id)
       if (!active || !action || action.next > time) return false
       action.next = time + action.delay

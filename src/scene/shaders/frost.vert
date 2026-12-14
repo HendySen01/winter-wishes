@@ -1,3 +1,4 @@
+uniform float spread, rhythm;
 uniform vec2 launchPoint;
 uniform vec3 pearl, ribbonColor;
 uniform float elapsed, topper, clockTime, pixels, reveal, widthScale, brightness;
@@ -33,5 +34,6 @@ void main(){
     size=9.+pulse*29.;
     power=(.14+pulse*.54+exp(-wave*wave))*(smoothstep(born,born+.8,elapsed)*(1.-smoothstep(5.25,5.72,elapsed))+smoothstep(8.45,9.5,elapsed));
   }
+  if(t!= -1.)power*=(1.-spread)*(1.+rhythm*.24);
   gl_PointSize=clamp(size*pixels*10./max(1.,-mv.z),1.,148.);
 }

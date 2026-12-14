@@ -1,7 +1,23 @@
 import type en from './en'
 
 export default {
+  capture: {
+    edge: '长边上限',
+    busy: '取景中…',
+    take: '拍下树景',
+    failed: '取景失败。请等照片载入或调低分辨率再试。',
+    scope: '仅保存当前树景与背景，不含文字和控件。PNG 在本机生成。',
+    limited: '已按设备预算缩小尺寸。',
+    save: '也可长按图片保存。',
+    download: '下载 PNG',
+    illustrated: '解构、律动和截图需要三维模式。',
+  },
   magic: {
+    scatter: '解构',
+    gather: '重组',
+    cancel: '立即复原',
+    still: '减少动态已开启，树景保持完整。',
+    suspended: '照片和挂件暂时收起，仍可打开相册。',
     name: '魔法互动',
     trail: '指尖星尘',
     ornaments: '互动装饰',
@@ -232,6 +248,9 @@ export default {
     },
   },
   music: {
+    rhythm: '随音乐亮起',
+    rhythmHint:
+      '分析最长 {minutes} 分钟的内置或本地音乐。减少动态或无法分析时，灯光保持原样。',
     settings: '背景音乐',
     enable: '启用音乐',
     track: '曲目',

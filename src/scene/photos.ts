@@ -143,7 +143,8 @@ const fragmentShader = /* glsl */ `
       color = paper * .29;
     }
     gl_FragColor = vec4(color, 1.);
-    #include <colorspace_fragment>
+    // Both display and PNG targets store display-referred RGB.
+    gl_FragColor = sRGBTransferOETF(gl_FragColor);
   }
 `
 
@@ -281,11 +282,13 @@ export function createPhotoAnchors(
     }
   }
 
-  function animate(elapsed: number) {
+  function animate(elapsed: number, spread = 0) {
     for (const [id, { mesh, mount, index }] of cards) {
       const start =
         timeline[0] + (index / Math.max(1, cards.size - 1)) * timeline[1]
-      const phase = smoothStep(start, start + timeline[2], elapsed)
+      const phase =
+        smoothStep(start, start + timeline[2], elapsed) *
+        (1 - smoothStep(0, 0.34, spread))
       mesh.visible = id !== hidden && phase > 0.01
       mesh.position.copy(mount.position)
       mesh.position.y += (1 - phase) * 0.16
@@ -323,6 +326,10 @@ export function createPhotoAnchors(
 
   return {
     group,
+    ready: () =>
+      Array.from(cards.values()).every(
+        ({ mesh }) => mesh.material.uniforms.ready.value === 1,
+      ),
     get frameRings() {
       return frameRings
     },

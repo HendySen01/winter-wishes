@@ -20,13 +20,25 @@ import type { AvailableTemplate } from '../art/templates'
 import { createHeartOfLight } from './heartOfLight'
 import { createCrystal } from './crystal'
 
+import {
+  createStructure,
+  type StructureSnapshot,
+  type StructureCommand,
+  type StructureState,
+} from './structure'
+import { captureScene } from './capture'
+
 export interface SceneSnapshot {
+  structure?: StructureSnapshot
+  lifetime?: number
   manual?: boolean
   view?: ReturnType<ReturnType<typeof createOrbit>['snapshot']>
   origin?: [number, number]
   elapsed: number
 }
 interface SceneOptions {
+  rhythm: () => number
+  onStructure: (state: StructureState) => void
   heading?: HTMLElement
   magic: MagicSettings
   onSurprise: () => void
@@ -137,7 +149,17 @@ export function createWinterScene(
   const { signal } = listeners
   let frame = 0
   let lastFrame = 0
-  let lifetime = 0
+  let lifetime = options.snapshot?.lifetime ?? 0
+  const structure = createStructure(
+    options.reducedMotion ? undefined : options.snapshot?.structure,
+  )
+  let lastState: StructureState | undefined
+  function publish() {
+    if (lastState === structure.state) return
+    lastState = structure.state
+    options.onStructure(lastState)
+  }
+  publish()
   let reduced = options.reducedMotion
   let elapsed = reduced ? formationDuration : (options.snapshot?.elapsed ?? 0)
   let auto = options.autoRotate
@@ -186,6 +208,7 @@ export function createWinterScene(
       takeOver: director.takeOver,
       pick,
       open(target, x, y) {
+        if (structure.state !== 'whole') return
         if (target.startsWith('photo:')) options.onPhotoOpen(target.slice(6))
         else if (magic && target === 'gift') magic.trigger('gift')
         else if (target === 'branch' || target === 'top' || target === 'dust') {
@@ -240,12 +263,33 @@ export function createWinterScene(
         height,
       )
     }
+    // Blend the safe distance only. The orbit's owner, angles and zoom stay intact.
+    if (structure.spread > 0) {
+      const expanded = calculateFraming(
+        [...tree.rings, { y: 0, radius: 2.6 }, { y: 4.85, radius: 2.6 }],
+        width,
+        height,
+        band ?? { top: 0, bottom: height },
+        tree.settings.treeScale,
+        pitch,
+        camera.fov,
+      )
+      view.distance +=
+        Math.max(0, expanded.distance - view.distance) * structure.spread
+    }
     cached = { pitch, view }
     return view
   }
 
   function pick(x: number, y: number): OrbitTarget | undefined {
-    if (viewing || sealed || lost || elapsed < timeline.pickAt) return
+    if (
+      structure.state !== 'whole' ||
+      viewing ||
+      sealed ||
+      lost ||
+      elapsed < timeline.pickAt
+    )
+      return
     const rect = surface.getBoundingClientRect()
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
       return
@@ -322,6 +366,12 @@ export function createWinterScene(
     const phases = formationAt(elapsed, timeline)
     if (phases.complete) setForming(false)
 
+    if (!viewing && structure.state !== 'whole') {
+      const before = structure.spread
+      structure.advance(dt)
+      if (before !== structure.spread) cached = undefined
+      publish()
+    }
     const direction = director.sample(elapsed, reduced)
     options.onDirection(direction)
     const yaw = orbit.update(
@@ -332,6 +382,9 @@ export function createWinterScene(
       direction.distance,
     )
     tree.update({
+      spread: structure.spread,
+      driftTime: structure.time,
+      rhythm: reduced ? 0 : options.rhythm(),
       camera,
       yaw,
       dt,
@@ -339,12 +392,12 @@ export function createWinterScene(
       reduced,
       phases,
     })
-    photos.animate(elapsed)
+    photos.animate(elapsed, structure.spread)
     scene.updateMatrixWorld()
     camera.updateMatrixWorld()
     magic?.update(
       dt,
-      phases.complete && !viewing,
+      phases.complete && !viewing && structure.state === 'whole',
       reduced,
       width,
       height,
@@ -454,8 +507,49 @@ export function createWinterScene(
 
   return {
     tier,
+    command(action: StructureCommand) {
+      const enabled =
+        !lost &&
+        !failed &&
+        !disposed &&
+        !sealed &&
+        !viewing &&
+        !reduced &&
+        !document.hidden &&
+        !animatingFormation
+      if (!structure.command(action, action === 'cancel' || enabled)) return
+      magic?.cancel()
+      cached = undefined
+      publish()
+      requestFrame()
+    },
+    async capture(edge: number) {
+      if (
+        lost ||
+        failed ||
+        disposed ||
+        sealed ||
+        viewing ||
+        checkGpu ||
+        document.hidden ||
+        !photos.ready()
+      )
+        throw new Error('Scene not ready')
+      return captureScene(
+        renderer,
+        scene,
+        camera,
+        tree,
+        width,
+        height,
+        edge,
+        maxBufferEdge,
+      )
+    },
     snapshot() {
       return {
+        structure: structure.snapshot(),
+        lifetime,
         manual: director.sample(elapsed).owner === 'manual',
         view: orbit.snapshot(),
         origin: launchPoint,
@@ -480,7 +574,7 @@ export function createWinterScene(
       else requestFrame()
     },
     illuminate(name: 'top' | 'branch') {
-      magic?.trigger(name)
+      if (structure.state === 'whole') magic?.trigger(name)
       requestFrame()
     },
     setMagic(value: MagicSettings) {
@@ -520,7 +614,7 @@ export function createWinterScene(
       requestFrame()
     },
     projectPhoto(id: string) {
-      if (!lost)
+      if (!lost && structure.state === 'whole')
         return photos.project(
           id,
           camera,
@@ -529,6 +623,9 @@ export function createWinterScene(
         )
     },
     replay(immediate = false, origin?: DOMRect) {
+      structure.reset()
+      cached = undefined
+      publish()
       magic?.reset()
       orbit.cancel()
       if (tree.launch) {
@@ -569,6 +666,9 @@ export function createWinterScene(
       magic?.cancel()
       reduced = value
       if (value) {
+        structure.reset()
+        cached = undefined
+        publish()
         if (director.sample(elapsed).owner === 'director')
           orbit.restore({ ...orbit.snapshot(), zoom: 1 })
         elapsed = formationDuration
@@ -580,6 +680,7 @@ export function createWinterScene(
     dispose() {
       if (disposed) return
       disposed = true
+      structure.dispose()
       suspend()
       clearTimeout(recovery)
       observer.disconnect()

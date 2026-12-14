@@ -1,3 +1,4 @@
+uniform float spread, rhythm;
 uniform vec3 uTint;
 uniform float uTintMix;
 uniform float uBrightness;
@@ -15,6 +16,6 @@ void main() {
   vec3 light = mix(vec3(0.98, 0.52, 0.46), vec3(1.0, 0.80, 0.67), segment * 0.65 + stream * 0.34);
   light = mix(light, mix(uTint * .75, mix(uTint, vec3(1.0), .42), segment), uTintMix);
   float core = smoothstep(0.22, 1.0, facing);
-  gl_FragColor = vec4(light, reveal * uBrightness * uOpacity
+  gl_FragColor = vec4(light, reveal * uBrightness * uOpacity * (1. - spread) * (1. + rhythm * .26)
     * (0.18 + 0.82 * core) * (0.58 + segment * 0.25 + stream * 0.46));
 }

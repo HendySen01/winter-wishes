@@ -39,6 +39,9 @@ export function createHeartOfLight(
     dust = createParticles('dust', quality)
   environment.add(snow.points, dust.points)
   const shared = {
+    driftTime: { value: 0 },
+    spread: { value: 0 },
+    rhythm: { value: 0 },
     launchPoint: { value: new Vector2(0, -0.48) },
     primary: { value: new Color() },
     pearl: { value: new Color() },
@@ -134,8 +137,20 @@ export function createHeartOfLight(
           Math.pow(heartProfiles.ultra.needles / quality.needles, 0.33)
         snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
       },
-      update({ yaw, time, dt, reduced, phases }) {
+      update({
+        yaw,
+        time,
+        dt,
+        reduced,
+        phases,
+        spread = 0,
+        rhythm = 0,
+        driftTime = 0,
+      }) {
         const elapsed = phases.tree * heartOfLight.timeline.formation.duration
+        shared.driftTime.value = driftTime
+        shared.spread.value = spread
+        shared.rhythm.value = rhythm
         root.scale.setScalar(settings.treeScale)
         root.rotation.y = yaw
         shared.clockTime.value = time

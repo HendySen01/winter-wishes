@@ -33,6 +33,9 @@ export function createIceBatch(
     geometry,
     new ShaderMaterial({
       uniforms: {
+        driftTime: { value: 0 },
+        spread: { value: 0 },
+        rhythm: { value: 0 },
         ...shared,
         rose: { value: new Color() },
         brightness: { value: 1 },

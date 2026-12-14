@@ -19,6 +19,9 @@ export interface TreeRenderer {
   resize(dpr: number, height: number): void
   update(frame: {
     camera: PerspectiveCamera
+    spread?: number
+    driftTime?: number
+    rhythm?: number
     yaw: number
     dt: number
     time: number

@@ -37,6 +37,10 @@ export function createCrystal(
     topper === 'snowflake' ? 'full' : 'branches',
   )
   const shared = {
+    clockTime: { value: 0 },
+    driftTime: { value: 0 },
+    spread: { value: 0 },
+    rhythm: { value: 0 },
     pearl: { value: new Color() },
     elapsed: { value: 0 },
     topper: { value: 0 },
@@ -46,7 +50,6 @@ export function createCrystal(
   ice.frustumCulled = false
   const glow = {
     ...shared,
-    clockTime: { value: 0 },
     pixels: { value: 1 },
     launchPoint: { value: new Vector2(0, -0.48) },
     reveal: { value: 0 },
@@ -126,7 +129,19 @@ export function createCrystal(
           Math.pow(1800 / quality.ribbon, 0.31)
         snow.uniforms.uPixelRatio.value = dust.uniforms.uPixelRatio.value = dpr
       },
-      update({ yaw, dt, time, reduced, phases }) {
+      update({
+        yaw,
+        dt,
+        time,
+        reduced,
+        phases,
+        spread = 0,
+        rhythm = 0,
+        driftTime = 0,
+      }) {
+        shared.driftTime.value = driftTime
+        shared.spread.value = spread
+        shared.rhythm.value = rhythm
         root.scale.setScalar(settings.treeScale)
         root.rotation.y = yaw
         shared.elapsed.value = phases.tree * crystal.timeline.formation.duration

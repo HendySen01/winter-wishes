@@ -20,6 +20,8 @@ import {
   Settings2,
   Sparkle,
 } from '@lucide/vue'
+import SceneExport from './components/SceneExport.vue'
+import type { StructureCommand, StructureState } from './scene/structure'
 import LocaleSwitch from './components/LocaleSwitch.vue'
 import SceneControls from './components/SceneControls.vue'
 import DraftEditor from './components/DraftEditor.vue'
@@ -102,6 +104,18 @@ const message = ref<'scene.loading' | 'scene.reconnecting' | null>(
   'scene.loading',
 )
 const forming = ref(false)
+const structure = ref<StructureState>('whole')
+function transformTree(action: StructureCommand) {
+  scene?.command(action)
+  if (sceneSettings.value) {
+    sceneSettings.value.open = false
+    sceneSettings.value.querySelector('summary')?.focus({ preventScroll: true })
+  }
+}
+async function capture(edge: number) {
+  if (!scene) throw new Error('Scene unavailable')
+  return scene.capture(edge)
+}
 const { t } = useI18n({ useScope: 'global' })
 useLocalizedDocument()
 const listeners = new AbortController()
@@ -395,6 +409,7 @@ async function importPhotos(files: File[]) {
 async function edit() {
   if (props.visitorOnly) return
   cancelOpening()
+  scene?.command('cancel')
   player.pause(true)
   configureMusic()
   mode.value = 'editor'
@@ -716,6 +731,8 @@ function useFallback(error?: unknown) {
   renderRequest++
   stopScene()
   available.value = false
+  structure.value = 'whole'
+  if (snapshot) snapshot.structure = undefined
   fallback.value = true
   renderFailed.value = error !== undefined
   message.value = null
@@ -755,6 +772,10 @@ async function startScene(recovering = false) {
       photos: photos.value,
       heading: heading.value,
       magic: magic.value,
+      rhythm: player.rhythm,
+      onStructure(value) {
+        structure.value = value
+      },
       onSurprise: () => surprise(true),
       onStill: announce,
       onPhotoOpen: (id) => openPhoto(id, true),
@@ -823,7 +844,12 @@ onMounted(() => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || overlay.value) return
+      if (
+        event.key !== 'Escape' ||
+        overlay.value ||
+        shell.value?.querySelector('.scene-export[open]')
+      )
+        return
       if (sceneSettings.value?.open) {
         sceneSettings.value.open = false
         sceneSettings.value.querySelector('summary')?.focus()
@@ -1003,6 +1029,7 @@ onUnmounted(() => {
         <div
           ref="surface"
           class="scene-surface"
+          :data-structure="structure"
           :class="{ 'has-fallback': fallback }"
           :tabindex="available ? 0 : -1"
           role="region"
@@ -1136,7 +1163,7 @@ onUnmounted(() => {
                 v-if="canExplore && !forming && (available || fallback)"
               >
                 <button
-                  v-if="magic.gift"
+                  v-if="magic.gift && structure === 'whole'"
                   class="editor-button magic-open"
                   type="button"
                   @click="surprise()"
@@ -1145,7 +1172,7 @@ onUnmounted(() => {
                     t(opened ? 'magic.again' : 'magic.open')
                   }}
                 </button>
-                <template v-if="magic.ornaments">
+                <template v-if="magic.ornaments && structure === 'whole'">
                   <button
                     v-if="selectedTopper(draft) !== 'none'"
                     type="button"
@@ -1165,6 +1192,49 @@ onUnmounted(() => {
                     {{ t('magic.' + sparkle + 'Lit') }}
                   </p></template
                 >
+                <SceneExport
+                  v-if="
+                    available &&
+                    !fallback &&
+                    canExplore &&
+                    !forming &&
+                    mode !== 'editor'
+                  "
+                  :capture="capture"
+                />
+                <p v-if="fallback">{{ t('capture.illustrated') }}</p>
+                <p v-else-if="reduced">{{ t('magic.still') }}</p>
+                <div v-else-if="mode !== 'editor'" class="structure-actions">
+                  <button
+                    type="button"
+                    class="editor-button scatter"
+                    :disabled="
+                      structure === 'floating' || structure === 'scattering'
+                    "
+                    @click="transformTree('scatter')"
+                  >
+                    <Sparkle :size="15" />{{ t('magic.scatter') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-button gather"
+                    :disabled="
+                      structure === 'whole' || structure === 'gathering'
+                    "
+                    @click="transformTree('gather')"
+                  >
+                    {{ t('magic.gather') }}
+                  </button>
+                  <button
+                    v-if="structure !== 'whole'"
+                    type="button"
+                    class="editor-button cancel-structure"
+                    @click="transformTree('cancel')"
+                  >
+                    {{ t('magic.cancel') }}
+                  </button>
+                </div>
+                <p v-if="structure !== 'whole'">{{ t('magic.suspended') }}</p>
               </template>
               <SceneControls
                 class="scene-controls-compact"

@@ -1,4 +1,5 @@
 uniform float elapsed, topper, brightness;
+uniform float spread, rhythm, driftTime;
 uniform vec3 rose, pearl;
 attribute vec4 traits;
 varying vec3 light;
@@ -46,6 +47,23 @@ void main(){
     base+=drift*(d*(1.12+phase*1.55)+vec3(0.,.21*sin(elapsed*2.+a),0.));
     base.xz=spin(drift*(.4+phase+.64*back))*base.xz;
   }
+  if(spread>0. && traits.w<.5){
+    float s=spread*(1.+(1.-spread)*(seed-.5));
+    // Two loose, rising streams with a finer dusting of splinters outside.
+    float h=clamp(base.y/4.7,0.,1.);
+    float angle=3.14159*step(.5,seed)+h*8.2+.16*driftTime+.5*s;
+    angle+= (fract(seed*2.)-.5)*(1.1+4.6*phase*phase);
+    float radius=(.78+1.57*phase)*(.52+.48*sin(.45+h*2.93));
+    vec3 hub=vec3(cos(angle)*radius,.36+.86*base.y+.15*sin(driftTime*.8+angle)+.35*(phase-.5),sin(angle)*radius);
+    vec3 pivot=axes[1]*.5;
+    base=mix(base+pivot,hub,s);
+    float turn=s*(1.9+phase*3.1+.36*sin(driftTime+angle));
+    local=(local-pivot)*(1.-.56*s);
+    local.xy=spin(turn)*local.xy;
+    local.xz=spin(turn*.83)*local.xz;
+    n.xy=spin(turn)*n.xy;
+    n.xz=spin(turn*.83)*n.xz;
+  }
   vec4 mv=modelViewMatrix*vec4(base+local,1.);
   gl_Position=projectionMatrix*mv;
   vec3 N=normalize(normalMatrix*n);
@@ -62,5 +80,5 @@ void main(){
   light+=pearl*(.55*rim+.72*streak)+vec3(.32,.68,1.)*cold;
   light+=mix(rose,pearl,.45)*(charge*.38+traits.w*.21)+rose*(.06+.08*edge);
   depthTint=position.y+.08*R.x;
-  light*=brightness;
+  light*=brightness*(1.+rhythm*.13*edge);
 }

@@ -13,6 +13,7 @@ export interface MusicSettings {
   track: AudioReference
   volume: number
   muted: boolean
+  rhythm: boolean
   loop: boolean
 }
 
@@ -22,6 +23,7 @@ export function defaultMusic(): MusicSettings {
     track: { kind: 'builtin', key: 'candle-piano' },
     volume: 0.4,
     muted: false,
+    rhythm: false,
     loop: true,
   }
 }
@@ -51,6 +53,7 @@ export function normalizeMusic(input: unknown): MusicSettings {
     ...initial,
     enabled: typeof data.enabled === 'boolean' ? data.enabled : initial.enabled,
     muted: typeof data.muted === 'boolean' ? data.muted : initial.muted,
+    rhythm: data.rhythm === true,
     loop: typeof data.loop === 'boolean' ? data.loop : initial.loop,
     volume: volumeAt(data.volume),
   }

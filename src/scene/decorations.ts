@@ -52,6 +52,8 @@ export function createRibbon() {
   const reveal = { value: 0 }
   const time = { value: 0 }
   const appearance = {
+    spread: { value: 0 },
+    rhythm: { value: 0 },
     uTint: { value: new Color() },
     uTintMix: { value: 0 },
     uBrightness: { value: 1 },

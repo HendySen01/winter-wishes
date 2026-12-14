@@ -2,6 +2,7 @@
 import { AudioLines, Upload, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { ref } from 'vue'
+import { rhythmMinutes } from '../music/rhythm'
 import { tracks } from '../music/model'
 import type { MusicSettings, TrackId } from '../music/model'
 import { audioAccept, audioMinutes, audioSizeMiB } from '../music/resources'
@@ -85,6 +86,23 @@ function load(event: Event) {
         "
       />
     </label>
+    <label class="editor-switch"
+      >{{ t('music.rhythm') }}
+      <input
+        name="music-rhythm"
+        type="checkbox"
+        role="switch"
+        :checked="music.rhythm"
+        @change="
+          emit('change', {
+            rhythm: ($event.target as HTMLInputElement).checked,
+          })
+        "
+      />
+    </label>
+    <p v-if="music.rhythm" class="editor-hint">
+      {{ t('music.rhythmHint', { minutes: rhythmMinutes }) }}
+    </p>
     <div class="music-audition" v-if="music.enabled">
       <span>{{ t('music.audition') }}</span>
       <AudioControls

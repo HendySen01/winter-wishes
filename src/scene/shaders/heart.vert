@@ -1,4 +1,5 @@
 uniform float clockTime, elapsed, pixels, brightness, widthScale, reveal, pulse;
+uniform float spread, rhythm, driftTime;
 uniform vec2 launchPoint;
 uniform vec3 primary, pearl, ribbonColor;
 attribute vec4 detail;
@@ -24,28 +25,42 @@ void main(){
  #ifdef FAN
  // Spread from the last point of the spiral, then settle by branch height.
  float launch=2.2+offset*.7;
- float spread=smoothstep(launch,launch+1.55,elapsed);
+ float launchSpread=smoothstep(launch,launch+1.55,elapsed);
  float delay=3.32+position.y*.51+offset*.35;
  float gather=smoothstep(delay,delay+1.06,elapsed);
  if(gather<1.){
-   float angle=phase+1.6*spread+gather*1.2;
-   float radius=(.6+seed*2.8)*spread;
-   vec3 drift=vec3(cos(angle)*radius,4.5+spread*(offset*5.9-5.),sin(angle)*radius);
+   float angle=phase+1.6*launchSpread+gather*1.2;
+   float radius=(.6+seed*2.8)*launchSpread;
+   vec3 drift=vec3(cos(angle)*radius,4.5+launchSpread*(offset*5.9-5.),sin(angle)*radius);
    p=mix(drift,position,gather);
  }
  float tip=smoothstep(.35,.95,weight);
  flare=step(.994,seed);
  float mist=step(seed,.08);
  size=(3.2+2.35*seed+flare*9.+mist*26.)*(.88+.23*glint);
- power=smoothstep(.08,.8,spread)*mix(.32,(.22+.44*tip)*(.74+.26*glint)+flare*.35,gather);
+ power=smoothstep(.08,.8,launchSpread)*mix(.32,(.22+.44*tip)*(.74+.26*glint)+flare*.35,gather);
  power*=(1.-mist*.95)*(1.-.61*smoothstep(3.,4.65,p.y)*gather);
  pigment=mix(pigment,pearl,.12*tip);
  if(mist>.5)pigment=primary;
+ if(spread>0.){
+   // Unfurl the fans in alternating arcs. Keep a loose spray around each tip.
+   float s=spread*(1.+(1.-spread)*(.5-offset));
+   float turn=s*(1.05*sin(p.y*2.8)+.18*sin(driftTime*.55+p.y));
+   vec2 radial=p.xz/max(.05,length(p.xz));
+   vec2 petal=radial*(.47+weight*1.12+.35*sin(p.y*3.));
+   petal+=vec2(cos(phase),sin(phase))*(.14+.38*seed);
+   p.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*mix(p.xz,petal,s);
+   p.y+=s*(.29-.11*p.y+.19*sin(phase+driftTime*.73)+.24*(seed-.5));
+   size*=1.+.16*s;
+   power*=1.+s*(.24*tip-.19);
+ }
+ power*=1.+rhythm*(.05+.12*tip);
  #endif
  #ifdef RIBBON
  float flow=.5+.5*cos(42.*offset-clockTime*1.45);
  pigment=mix(ribbonColor,pearl,seed*.7);
  power=smoothstep(offset-.03,offset+.015,reveal)*(.39+.21*flow);
+ power*=(1.-spread)*(1.+.24*rhythm);
  size=(3.6+3.*weight+3.*pow(flow,6.))*widthScale;
  #endif
  #ifdef HEART
