@@ -127,6 +127,7 @@ function escape(event: KeyboardEvent) {
       <h2 id="editor-heading" ref="heading" tabindex="-1">
         {{ t('editor.heading') }}
       </h2>
+      <slot />
       <button
         type="button"
         class="editor-button editor-icon"

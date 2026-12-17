@@ -71,6 +71,7 @@ import {
   themes,
 } from './draft/model'
 import type {
+  WishDraft,
   CardField,
   MemoryDraft,
   SceneSettings,
@@ -140,6 +141,8 @@ const canExplore = computed(
   () => mode.value !== 'gift' || giftStage.value === 'explore',
 )
 const draft = shallowRef(normalizeDraft(props.initialDraft))
+const emit = defineEmits<{ change: [value: WishDraft] }>()
+watch(draft, (value) => emit('change', value), { flush: 'sync' })
 const template = computed(() => resolveTemplate(draft.value.art))
 const cue = ref<import('./scene/director').Direction['cue']>('final')
 const lines = ref(0)
@@ -348,11 +351,18 @@ function setPhotos(next: readonly Photo[], preserve = true) {
     Math.max(-1, ...draft.value.memories.items.map((item) => item.mountOrder)) +
     1
   catalog.value = new Map(next.map((photo) => [photo.id, photo]))
-  const items = next.map((photo, index) =>
-    preserve
-      ? (existing.get(photo.id) ?? memoryFromPhoto(photo, position++))
-      : memoryFromPhoto(photo, index),
-  )
+  // Preserve unresolved placeholders in album order through adds and removes.
+  const resolved = new Set(previous.map((photo) => photo.id))
+  const items = preserve
+    ? [
+        ...Array.from(existing.values()).filter(
+          (item) => ids.has(item.id) || !resolved.has(item.id),
+        ),
+        ...next
+          .filter((photo) => !existing.has(photo.id))
+          .map((photo) => memoryFromPhoto(photo, position++)),
+      ]
+    : next.map((photo, index) => memoryFromPhoto(photo, index))
   draft.value = { ...draft.value, memories: { ...draft.value.memories, items } }
   scene?.setPhotos(photos.value)
   if (active && !ids.has(active)) {
@@ -363,6 +373,17 @@ function setPhotos(next: readonly Photo[], preserve = true) {
 }
 
 function removePhoto(id: string) {
+  if (!importing.value && !photos.value.some((photo) => photo.id === id)) {
+    const memories = draft.value.memories
+    draft.value = {
+      ...draft.value,
+      memories: {
+        ...memories,
+        items: memories.items.filter((item) => item.id !== id),
+      },
+    }
+    return
+  }
   if (!importing.value)
     setPhotos(photos.value.filter((photo) => photo.id !== id))
 }
@@ -385,7 +406,10 @@ async function importPhotos(files: File[]) {
   try {
     for (const [index, file] of files.entries()) {
       if (destroyed) return
-      if (next.length >= photoLimit) {
+      if (
+        next.length + draft.value.memories.items.length - photos.value.length >=
+        photoLimit
+      ) {
         failures.limit = files.length - index
         break
       }
@@ -847,7 +871,7 @@ onMounted(() => {
       if (
         event.key !== 'Escape' ||
         overlay.value ||
-        shell.value?.querySelector('.scene-export[open]')
+        document.querySelector('dialog[open]')
       )
         return
       if (sceneSettings.value?.open) {
@@ -930,6 +954,11 @@ onUnmounted(() => {
           /></span>
           <span>Winter Wishes</span>
         </div>
+        <slot
+          v-if="!visitorOnly && mode === 'scene'"
+          name="cloud"
+          :busy="importing || audioBusy"
+        />
         <LocaleSwitch />
       </header>
 
@@ -1347,7 +1376,8 @@ onUnmounted(() => {
       @move="orderMemory"
       @photo-scale="scalePhotos"
       @reset-photo-sizes="resetPhotoSizes"
-    />
+      ><slot name="cloud" :busy="importing || audioBusy"
+    /></DraftEditor>
     <Transition name="gift-fade">
       <GiftOpening
         v-if="gated"

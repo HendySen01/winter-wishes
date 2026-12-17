@@ -1,0 +1,679 @@
+<script setup lang="ts">
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { Cloud, X, Gift, Copy, Pencil, Trash2 } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
+import App from './App.vue'
+import { defaultDraft, type WishDraft } from './draft/model'
+import {
+  hasLocalMedia,
+  type GiftSummary,
+  type CloudGift,
+  type Creator,
+} from './draft/cloud'
+import { CloudError, request } from './draft/client'
+
+const props = defineProps<{ initialDraft: WishDraft }>()
+const { t, locale } = useI18n()
+const dialog = ref<HTMLDialogElement>()
+const email = ref(''),
+  password = ref(''),
+  register = ref(false)
+const user = shallowRef<Creator>()
+const current = shallowRef<GiftSummary>()
+const list = shallowRef<GiftSummary[]>([])
+const draft = shallowRef(props.initialDraft)
+const sceneKey = ref(0)
+const busy = ref(false)
+const error = ref('')
+const dirty = ref(false)
+const status = ref<
+  'local' | 'unsaved' | 'saving' | 'saved' | 'failed' | 'conflict'
+>('local')
+const localMedia = computed(() => hasLocalMedia(draft.value))
+const name = ref('')
+const selected = shallowRef<GiftSummary>()
+type Action = 'new' | 'import' | 'rename' | 'duplicate' | 'rescue' | 'delete'
+const action = ref<Action>()
+let creationId = ''
+let epoch = 0
+let recovery:
+  { userId: string; current: GiftSummary; draft: WishDraft } | undefined
+const signal = 'winter-wishes.account'
+const listeners = new AbortController()
+
+function changed(value: WishDraft) {
+  draft.value = value
+  dirty.value = true
+  if (status.value !== 'saving' && status.value !== 'conflict')
+    status.value = 'unsaved'
+}
+function reset(value = props.initialDraft, gift?: GiftSummary) {
+  current.value = gift
+  draft.value = value
+  dirty.value = false
+  status.value = gift ? 'saved' : 'local'
+  sceneKey.value++
+}
+function clear(expired = false) {
+  epoch++
+  busy.value = false
+  if (expired && user.value && current.value && dirty.value)
+    recovery = {
+      userId: user.value.id,
+      current: current.value,
+      draft: draft.value,
+    }
+  if (!expired) recovery = undefined
+  if (current.value || !expired) reset()
+  list.value = []
+  user.value = undefined
+  selected.value = undefined
+  action.value = undefined
+  register.value = false
+  name.value = email.value = password.value = ''
+  error.value = expired ? 'expired' : ''
+}
+function notifyAccount(event: 'login' | 'logout') {
+  try {
+    localStorage.setItem(signal, event + Date.now())
+  } catch {
+    /* Recheck on focus. */
+  }
+}
+function accept(next: Creator) {
+  if (user.value && user.value.id !== next.id) {
+    clear()
+    error.value = 'forbidden'
+    return false
+  }
+  user.value = next
+  if (recovery?.userId === next.id) {
+    if (!discard()) {
+      user.value = undefined
+      error.value = 'expired'
+      return false
+    }
+    reset(recovery.draft, recovery.current)
+    changed(recovery.draft)
+  }
+  recovery = undefined
+  return true
+}
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  const token = epoch
+  try {
+    await fn()
+  } catch (e) {
+    if (token !== epoch) return
+    const reason = e instanceof CloudError ? e.message : 'unavailable'
+    if (reason === 'expired' || reason === 'anonymous') {
+      if (user.value) clear(true)
+      else if (reason === 'expired' || recovery) error.value = 'expired'
+    } else if (reason === 'forbidden') {
+      clear()
+      error.value = 'forbidden'
+    } else {
+      error.value = reason
+      if (status.value === 'saving')
+        status.value =
+          reason === 'conflict' || reason === 'missing' ? 'conflict' : 'failed'
+    }
+  } finally {
+    if (token === epoch) busy.value = false
+  }
+}
+// Ignore late responses after a sign-out or account transition.
+async function call<T>(op: string, body?: unknown) {
+  const token = epoch
+  const result = await request<T>(op, body, user.value)
+  if (token !== epoch) throw new Error('stale')
+  return result
+}
+function gifts<T>(body: unknown) {
+  return call<T>('gifts', body)
+}
+async function refresh() {
+  list.value = await gifts<GiftSummary[]>({ action: 'list' })
+}
+async function session() {
+  const next = await call<Creator>('session')
+  if (accept(next)) await refresh()
+}
+function show() {
+  action.value = undefined
+  dialog.value?.showModal()
+  void run(session)
+}
+function switchForm() {
+  register.value = !register.value
+  error.value = ''
+}
+function cancelAction() {
+  action.value = undefined
+  error.value = ''
+}
+function authenticate() {
+  void run(async () => {
+    const body = { email: email.value.trim(), password: password.value }
+    password.value = ''
+    await call(register.value ? 'register' : 'login', body)
+    notifyAccount('login')
+    await session()
+  })
+}
+function discard() {
+  return (
+    (!dirty.value && !localMedia.value) || window.confirm(t('cloud.discard'))
+  )
+}
+function logout() {
+  if (!discard()) return
+  void run(async () => {
+    await call('logout', {})
+    clear()
+    notifyAccount('logout')
+  })
+}
+function open(item: GiftSummary) {
+  if (!discard()) return
+  void run(async () => {
+    const gift = await gifts<CloudGift>({ action: 'open', id: item.id })
+    reset(gift.draft, gift)
+    dialog.value?.close()
+  })
+}
+function choose(kind: Action, item?: GiftSummary) {
+  error.value = ''
+  action.value = kind
+  selected.value = item
+  name.value = kind === 'rename' ? item!.name : ''
+  creationId = crypto.randomUUID()
+}
+function remember({ id, name, revision, updatedAt }: GiftSummary) {
+  const item = { id, name, revision, updatedAt }
+  list.value = [item, ...list.value.filter((row) => row.id !== item.id)]
+}
+function save() {
+  const item = current.value
+  if (!item || !dirty.value || busy.value || status.value === 'conflict') return
+  const snapshot = draft.value
+  void run(async () => {
+    status.value = 'saving'
+    const updated = await gifts<CloudGift>({
+      action: 'save',
+      id: item.id,
+      revision: item.revision,
+      draft: snapshot,
+    })
+    current.value = updated
+    remember(updated)
+    dirty.value = draft.value !== snapshot
+    status.value = dirty.value ? 'unsaved' : 'saved'
+  })
+}
+function submit() {
+  const kind = action.value
+  const row = selected.value
+  if (!kind || (kind === 'new' && !discard())) return
+  void run(async () => {
+    if (kind === 'delete' && row) {
+      if (row.id === current.value?.id && !discard()) return
+      await gifts({ action: 'delete', id: row.id, revision: row.revision })
+      list.value = list.value.filter((item) => item.id !== row.id)
+      if (current.value?.id === row.id) reset()
+    } else if (kind === 'rename' && row) {
+      const updated = await gifts<CloudGift>({
+        action: 'rename',
+        name: name.value,
+        id: row.id,
+        revision: row.revision,
+      })
+      remember(updated)
+      if (
+        current.value?.id === row.id &&
+        current.value.revision === row.revision
+      )
+        current.value = updated
+    } else {
+      const value =
+        kind === 'new'
+          ? defaultDraft()
+          : kind === 'duplicate' && row
+            ? (await gifts<CloudGift>({ action: 'open', id: row.id })).draft
+            : draft.value
+      const created = await gifts<CloudGift>({
+        action: 'create',
+        id: creationId,
+        name: name.value,
+        draft: value,
+      })
+      remember(created)
+      if (kind === 'new') reset(created.draft, created)
+      else if (kind !== 'duplicate') {
+        current.value = created
+        dirty.value = draft.value !== value
+        status.value = dirty.value ? 'unsaved' : 'saved'
+      }
+    }
+    action.value = undefined
+    name.value = ''
+    selected.value = undefined
+  })
+}
+function recheck() {
+  if (!user.value || busy.value || document.hidden) return
+  void run(async () => {
+    const next = await call<Creator>('session')
+    if (user.value?.id !== next.id) clear()
+  })
+}
+window.addEventListener(
+  'storage',
+  (event) => {
+    if (event.key !== signal) return
+    if (event.newValue?.startsWith('logout')) {
+      if (user.value || recovery) clear()
+    } else if (user.value || recovery) {
+      const token = epoch
+      const previous = user.value?.id ?? recovery?.userId
+      void call<Creator>('session')
+        .then((next) => {
+          if (next.id !== previous) clear()
+        })
+        .catch(() => {
+          if (token === epoch) clear(true)
+        })
+    }
+  },
+  { signal: listeners.signal },
+)
+window.addEventListener('pageshow', recheck, { signal: listeners.signal })
+window.addEventListener('focus', recheck, { signal: listeners.signal })
+document.addEventListener('visibilitychange', recheck, {
+  signal: listeners.signal,
+})
+window.addEventListener(
+  'beforeunload',
+  (event) => {
+    if (!dirty.value && !recovery && !localMedia.value) return
+    event.preventDefault()
+    event.returnValue = true
+  },
+  { signal: listeners.signal },
+)
+onUnmounted(() => listeners.abort())
+</script>
+
+<template>
+  <App :key="sceneKey" :initial-draft="draft" @change="changed">
+    <template #cloud="{ busy: importing }">
+      <button
+        type="button"
+        class="cloud-entry"
+        :disabled="importing || busy"
+        @click="show"
+        aria-haspopup="dialog"
+      >
+        <Cloud :size="16" aria-hidden="true" /><span
+          >{{ t('cloud.heading')
+          }}<small
+            v-if="current || dirty || error === 'expired'"
+            role="status"
+            >{{
+              t('cloud.' + (error === 'expired' ? 'expiredShort' : status))
+            }}</small
+          ></span
+        >
+      </button>
+    </template>
+  </App>
+  <dialog
+    ref="dialog"
+    class="library"
+    aria-labelledby="library-title"
+    @cancel="busy && $event.preventDefault()"
+    @close="password = ''"
+  >
+    <header>
+      <h2 id="library-title">{{ t('cloud.heading') }}</h2>
+      <button
+        :aria-label="t('cloud.close')"
+        :disabled="busy"
+        @click="dialog?.close()"
+      >
+        <X :size="18" />
+      </button>
+    </header>
+    <p v-if="error" role="alert">{{ t('cloud.' + error) }}</p>
+    <p v-if="busy" role="status">
+      {{ t(status === 'saving' ? 'cloud.saving' : 'cloud.loading') }}
+    </p>
+    <form v-if="!user" @submit.prevent="authenticate">
+      <p>{{ t('cloud.intro') }}</p>
+      <label
+        >{{ t('cloud.email')
+        }}<input
+          v-model="email"
+          type="email"
+          autocomplete="username"
+          maxlength="254"
+          required
+      /></label>
+      <label
+        >{{ t('cloud.password')
+        }}<input
+          v-model="password"
+          type="password"
+          :autocomplete="register ? 'new-password' : 'current-password'"
+          minlength="12"
+          maxlength="128"
+          required
+      /></label>
+      <div class="actions">
+        <button class="primary" :disabled="busy">
+          {{ t(register ? 'cloud.register' : 'cloud.login') }}
+        </button>
+        <button type="button" :disabled="busy" @click="switchForm">
+          {{ t(register ? 'cloud.login' : 'cloud.register') }}
+        </button>
+      </div>
+      <button
+        v-if="error === 'unavailable'"
+        type="button"
+        :disabled="busy"
+        @click="run(session)"
+      >
+        {{ t('cloud.refresh') }}
+      </button>
+    </form>
+    <template v-else>
+      <div class="account">
+        <span>{{ user.email }}</span><button :disabled="busy" @click="logout">
+          {{ t('cloud.logout') }}
+        </button>
+      </div>
+      <p v-if="localMedia">{{ t('cloud.media') }}</p>
+      <form v-if="action" @submit.prevent="submit">
+        <h3>{{ t('cloud.' + action) }} {{ selected?.name }}</h3>
+        <p v-if="action === 'delete'">{{ t('cloud.confirm') }}</p>
+        <label v-else
+          >{{ t('cloud.name')
+          }}<input v-model.trim="name" maxlength="80" required
+        /></label>
+        <div class="actions">
+          <button type="button" :disabled="busy" @click="cancelAction">
+            {{ t('cloud.cancel') }}
+          </button>
+          <button
+            :class="action === 'delete' ? 'danger' : 'primary'"
+            :disabled="busy || (action !== 'delete' && !name.trim())"
+          >
+            {{ t(action === 'delete' ? 'cloud.delete' : 'cloud.ok') }}
+          </button>
+        </div>
+      </form>
+      <template v-else>
+        <section>
+          <h3><Gift :size="17" /> {{ current?.name || t('cloud.local') }}</h3>
+          <p role="status">{{ t('cloud.' + status) }}</p>
+          <p v-if="status === 'conflict'">{{ t('cloud.resolution') }}</p>
+          <div class="actions">
+            <button
+              v-if="!current"
+              class="primary"
+              :disabled="busy"
+              @click="choose('import')"
+            >
+              {{ t('cloud.import') }}
+            </button>
+            <button
+              v-else-if="status !== 'conflict'"
+              class="primary"
+              :disabled="busy || !dirty"
+              @click="save"
+            >
+              {{ t('cloud.save') }}
+            </button>
+            <button
+              v-if="current && dirty"
+              :disabled="busy"
+              @click="choose('rescue')"
+            >
+              {{ t('cloud.rescue') }}
+            </button>
+            <button
+              v-if="current"
+              :disabled="busy"
+              @click="discard() && reset()"
+            >
+              {{ t('cloud.local') }}
+            </button>
+          </div>
+        </section>
+        <div class="actions">
+          <button :disabled="busy" @click="choose('new')">
+            {{ t('cloud.new') }}
+          </button>
+          <button :disabled="busy" @click="run(refresh)">
+            {{ t('cloud.refresh') }}
+          </button>
+        </div>
+        <p v-if="!list.length && !busy && !error">{{ t('cloud.empty') }}</p>
+        <article
+          v-for="item in list"
+          :key="item.id"
+          :class="{ active: item.id === current?.id }"
+        >
+          <button class="open" :disabled="busy" @click="open(item)">
+            {{ item.name }}
+            <small
+              >{{ new Date(item.updatedAt).toLocaleString(locale) }} · v{{
+                item.revision
+              }}</small
+            >
+          </button>
+          <div class="actions">
+            <button
+              v-for="(icon, key) in {
+                rename: Pencil,
+                duplicate: Copy,
+                delete: Trash2,
+              }"
+              :key="key"
+              :disabled="busy"
+              :title="t('cloud.' + key)"
+              :aria-label="t('cloud.' + key) + ' ' + item.name"
+              @click="choose(key, item)"
+            >
+              <component :is="icon" :size="16" />
+            </button>
+          </div>
+        </article>
+      </template>
+    </template>
+  </dialog>
+</template>
+
+<style scoped>
+.cloud-entry,
+.library button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 7px 12px;
+  background: #291b23eb;
+  color: #ffe2cb;
+  border: 1px solid #fac8a342;
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.cloud-entry {
+  margin-left: auto;
+  margin-right: 10px;
+  line-height: 1.1;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button:enabled:hover {
+  border-color: #ecbf9c;
+}
+small {
+  display: block;
+  font-size: 11px;
+  color: #e8b691;
+  margin-top: 3px;
+}
+.library {
+  width: min(470px, calc(100vw - 24px));
+  max-height: calc(100vh - 42px);
+  max-height: calc(100svh - 42px);
+  padding: clamp(17px, 5vw, 29px);
+  background:
+    radial-gradient(ellipse at top left, #42252d, transparent 60%), #191118;
+  border: 1px solid #825b50;
+  color: #ffead6;
+  border-radius: 21px;
+  box-shadow: 0 18px 70px #08030699;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.library::backdrop {
+  background: #080509b8;
+  backdrop-filter: blur(6px);
+}
+header,
+.account,
+article,
+.actions,
+h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+h2 {
+  margin: 0;
+  font:
+    500 32px 'Cormorant Garamond',
+    'Songti SC',
+    SimSun,
+    serif;
+}
+h3 {
+  justify-content: flex-start;
+  margin: 0;
+  font-size: 16px;
+}
+p,
+.account {
+  color: #e2c5b9;
+  line-height: 1.6;
+  margin: 13px 0;
+}
+.account button {
+  flex-shrink: 0;
+}
+.account span {
+  min-width: 0;
+  font-size: 13px;
+}
+.actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+label {
+  display: block;
+  margin: 17px 0;
+}
+input {
+  display: block;
+  width: 100%;
+  background: #130d13aa;
+  margin-top: 7px;
+  border: 1px solid #785548;
+  border-radius: 9px;
+  color: #fff2e4;
+  padding: 11px;
+  font: inherit;
+  font-size: 16px;
+}
+.library .primary {
+  background: #f1c5a0;
+  color: #2b171d;
+  font-weight: 600;
+}
+.library .danger {
+  background: #883840;
+}
+[role='alert'] {
+  color: #ffb5ac;
+}
+section {
+  background: #ffdbbf0b;
+  border-radius: 13px;
+  padding: 15px;
+  margin-bottom: 18px;
+  border: 1px solid #eec5942b;
+}
+article {
+  border-top: 1px solid #fcdabc26;
+  margin-top: 13px;
+  padding-top: 12px;
+}
+.library .open {
+  display: block;
+  text-align: left;
+  padding: 3px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.active .open,
+.open:hover {
+  color: #ffc291;
+}
+article .actions {
+  gap: 4px;
+}
+@media (max-width: 520px) {
+  :global(.experience:not(.is-visitor) .masthead .brand > span:last-child) {
+    display: none;
+  }
+  article {
+    flex-wrap: wrap;
+  }
+  .library .open {
+    min-width: 105px;
+  }
+  .cloud-entry {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+}
+@media (max-width: 360px) {
+  .account {
+    flex-wrap: wrap;
+  }
+  .account span {
+    width: 100%;
+  }
+  .cloud-entry {
+    margin-right: 0;
+  }
+}
+</style>

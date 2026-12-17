@@ -1,4 +1,52 @@
 export default {
+  cloud: {
+    heading: 'My gifts',
+    close: 'Close',
+    email: 'Email',
+    password: 'Password · 12–128 characters',
+    intro:
+      'Sign in to manage private drafts. Your local gift stays here until you choose to import it.',
+    register: 'Create account',
+    login: 'Sign in',
+    logout: 'Sign out',
+    local: 'Local gift',
+    new: 'New gift',
+    import: 'Import local gift',
+    save: 'Save changes',
+    rescue: 'Save as a new gift',
+    refresh: 'Refresh',
+    name: 'Gift name',
+    duplicate: 'Copy saved version',
+    rename: 'Rename',
+    delete: 'Delete',
+    confirm: 'Delete this draft permanently? This cannot be undone.',
+    cancel: 'Cancel',
+    ok: 'Confirm',
+    discard: 'Discard unsaved changes and release any local files?',
+    empty: 'No cloud gifts yet.',
+    unsaved: 'Unsaved',
+    saving: 'Saving…',
+    saved: 'Saved',
+    failed: 'Save failed',
+    conflict: 'Conflict',
+    resolution:
+      'Keep your changes as a new gift, or reopen the latest version from the list.',
+    loading: 'Connecting…',
+    limited: 'Too many attempts. Try again in a minute.',
+    invalid: 'Check your input and draft version.',
+    credentials:
+      'Check the email and password, or try signing in to an existing account.',
+    unavailable: 'Service unavailable. Keep this tab open and retry.',
+    forbidden: 'Account changed or access denied. Reopen My gifts.',
+    missing: 'Draft deleted or inaccessible.',
+    expired:
+      'Session expired. Sign back into the same account in this tab to recover pending edits.',
+    expiredShort: 'Sign in again',
+    media:
+      'Local files are never uploaded. Only placeholders and text are saved. Reopening requires selecting files again.',
+    unlinked: 'Local file unavailable',
+    remove: 'Remove placeholder',
+  },
   capture: {
     edge: 'Max edge',
     busy: 'Capturing…',
@@ -213,7 +261,7 @@ export default {
       'Reset the scene, card and music, remove local photos and audio, and restore the samples?',
     keepEditing: 'Keep editing',
     privacy:
-      'This draft stays in this tab. Refreshing restores the defaults and sample photos.',
+      'Files stay in this tab and are never uploaded. Save settings and text in My gifts.',
     earlier: 'Move photo earlier',
     later: 'Move photo later',
     viewPhoto: 'View photo',
@@ -272,7 +320,7 @@ export default {
     reset: 'Reset music and opening',
     validating: 'Checking audio…',
     localHint:
-      'MP3, WAV, M4A or OGG. Up to {size} MiB and {minutes} minutes. Local audio stays in this tab and refresh restores the original tracks.',
+      'MP3, WAV, M4A or OGG. Up to {size} MiB and {minutes} minutes. Audio stays in this tab and is never uploaded.',
     tracks: {
       'candle-piano': 'Candlelight Piano',
       'snow-box': 'Snowfall Music Box',

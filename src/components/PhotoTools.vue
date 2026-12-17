@@ -107,7 +107,7 @@ function changeText(
 <template>
   <div class="editor-memory-header">
     <span>{{
-      t('photos.capacity', { count: photos.length, limit: photoLimit })
+      t('photos.capacity', { count: memories.items.length, limit: photoLimit })
     }}</span>
     <input
       ref="input"
@@ -121,13 +121,29 @@ function changeText(
       ref="add"
       type="button"
       class="editor-button"
-      :disabled="importing || photos.length >= photoLimit"
+      :disabled="importing || memories.items.length >= photoLimit"
       @click="input?.click()"
     >
       <Upload :size="15" aria-hidden="true" />{{ t('photos.import') }}
     </button>
   </div>
   <p class="editor-hint">{{ t('editor.privacy') }}</p>
+  <div
+    v-for="item in memories.items.filter(
+      (item) => !photos.some((photo) => photo.id === item.id),
+    )"
+    :key="item.id"
+    class="editor-hint"
+  >
+    {{ t('cloud.unlinked') }} · {{ item.title || item.caption }}
+    <button
+      class="editor-button"
+      :disabled="importing"
+      @click="emit('remove', item.id)"
+    >
+      {{ t('cloud.remove') }}
+    </button>
+  </div>
   <p class="editor-hint">
     {{ t('photos.limits', { size: fileMegabytes, pixels: pixelMegapixels }) }}
   </p>

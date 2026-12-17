@@ -5,6 +5,7 @@ coverage/
 .vercel/
 .env
 .env.*
+!.env.example
 *.local
 *.log
 *.pem

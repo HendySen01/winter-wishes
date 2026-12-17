@@ -52,8 +52,8 @@ export const samplePhotos: readonly Photo[] = samples.map((name, order) => ({
   source: 'sample',
   labelKey: `photos.samples.${name}`,
   asset: {
-    thumbnail: `${import.meta.env.BASE_URL}memories/${name}-thumb.webp`,
-    viewer: `${import.meta.env.BASE_URL}memories/${name}.webp`,
+    thumbnail: `${import.meta.env?.BASE_URL ?? '/'}memories/${name}-thumb.webp`,
+    viewer: `${import.meta.env?.BASE_URL ?? '/'}memories/${name}.webp`,
     width: order === 1 || order === 3 ? 326 : 620,
     height: 410,
   },

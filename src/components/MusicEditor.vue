@@ -72,6 +72,13 @@ function load(event: Event) {
           {{ t(label) }}
         </option>
         <option v-if="local" value="local">{{ local.label }}</option>
+        <option
+          v-else-if="music.track.kind === 'session'"
+          value="local"
+          disabled
+        >
+          {{ t('cloud.unlinked') }}
+        </option>
       </select>
     </label>
     <label class="editor-switch"

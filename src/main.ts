@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import CreatorWorkspace from './CreatorWorkspace.vue'
 import { i18n } from './i18n'
 import { availableTemplate } from './art/templates'
 import { defaultDraft, selectTemplate } from './draft/model'
@@ -19,4 +20,7 @@ if (params.get('magic') === 'demo')
     ornaments: true,
   })
 const visitorOnly = params.get('view') === 'gift'
-createApp(App, { visitorOnly, initialDraft }).use(i18n).mount('#app')
+const app = visitorOnly
+  ? createApp(App, { visitorOnly, initialDraft })
+  : createApp(CreatorWorkspace, { initialDraft })
+app.use(i18n).mount('#app')
