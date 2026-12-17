@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { normalizeDraft } from '../src/draft/model'
 import type { WishDraft } from '../src/draft/model'
 import { samplePhotos } from '../src/memories/model'
+import { validGiftName } from '../src/draft/giftName'
 
 const localKey = /^[a-f0-9]{32}$/
 const samples = new Set(samplePhotos.map((photo) => photo.id))
@@ -31,12 +32,7 @@ export function validDraft(input: unknown): input is WishDraft {
 }
 const id = z.uuidv4()
 const revision = z.int().positive().max(2147483646)
-const name = z
-  .string()
-  .trim()
-  .refine(
-    (s) => s.length > 0 && Array.from(s).length <= 80 && !/[\p{Cc}]/u.test(s),
-  )
+const name = z.string().trim().refine(validGiftName)
 const draft = z.custom<WishDraft>(validDraft)
 export const commands = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('list') }),

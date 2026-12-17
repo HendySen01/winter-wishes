@@ -7,7 +7,8 @@ import { createServer } from 'node:net'
 import { once } from 'node:events'
 
 const suite = process.argv[2]
-if (suite !== 'api' && suite !== 'browser') throw Error('Choose api or browser')
+if (!['api', 'browser', 'session'].includes(suite))
+  throw Error('Choose api, browser or session')
 const executable = (name: string) =>
   join(
     process.env.PG_BIN ?? '',
@@ -20,7 +21,7 @@ await once(probe, 'listening')
 probe.close()
 await once(probe, 'close')
 
-const root = resolve('artifacts/phase-05a')
+const root = resolve('artifacts/phase-05a-1')
 mkdirSync(root, { recursive: true })
 const out = join(root, new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(out)
@@ -118,7 +119,8 @@ try {
   if (suite === 'api') {
     process.env.WW_TEST_DATABASE = url.href
     await import('./verify-cloud')
-  } else await import('./verify-browser')
+  } else if (suite === 'session') await import('./verify-session')
+  else await import('./verify-browser')
 } finally {
   server?.kill()
   run(ctl, ['-D', data, '-w', 'stop'])

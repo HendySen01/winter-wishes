@@ -13,6 +13,7 @@ if (!out || process.env.BETTER_AUTH_URL !== origin)
 const checks: string[] = []
 function client() {
   let cookie = '',
+    sessionId = '',
     user = ''
   async function call<T = unknown>(
     op: string,
@@ -25,6 +26,7 @@ function client() {
       headers: {
         cookie,
         'x-wishes-user': user,
+        'x-wishes-session': sessionId,
         origin: source,
         'content-type': 'application/json',
       },
@@ -50,7 +52,11 @@ function client() {
         cookie = value.split(';')[0]
       }
     }
-    if (op === 'session' && response.ok) user = data.id
+    if (op === 'logout') assert.ok(!response.headers.has('set-cookie'))
+    if (op === 'session' && response.ok) {
+      user = data.id
+      sessionId = data.sessionId
+    }
     checks.push(label + ' ' + status)
     return data
   }
@@ -60,6 +66,9 @@ function client() {
       call<CloudGift>('gifts', body, status),
     mismatch: () => {
       user = 'stale'
+    },
+    changeSession: () => {
+      sessionId = 'previous'
     },
   }
 }
@@ -92,6 +101,12 @@ const id = randomUUID()
 const create = { action: 'create', id, draft, name: 'First' }
 await a.gift({ ...create, ownerId: owner.id }, 400)
 await a.gift({ ...create, name: 'x'.repeat(81) }, 400)
+for (const name of ['🎄'.repeat(81), ' ', '', 'A\tB'])
+  await a.gift({ ...create, name }, 400)
+assert.equal(
+  (await a.gift({ ...create, id: randomUUID(), name: '🎄'.repeat(80) })).name,
+  '🎄'.repeat(80),
+)
 await a.gift({ ...create, name: 'x'.repeat(65536) }, 413)
 for (const bad of [
   { version: 99 },
@@ -115,9 +130,17 @@ const save = { action: 'save', id, draft, revision: 1 }
 const rename = { action: 'rename', id, name: 'Second', revision: 1 }
 const remove = { action: 'delete', id, revision: 1 }
 for (const cmd of [open, save, rename, remove]) await b.gift(cmd, 404)
+await b.call('gifts', save, 403, 'https://example.invalid')
+await b.call('logout', {}, 403, 'https://example.invalid')
+await b.gift({ ...save, ownerId: owner.id }, 400)
 assert.deepEqual(await b.gift({ action: 'list' }), [])
 b.mismatch()
 await b.gift(create, 403)
+await b.call('logout', {}, 403)
+await b.call('session', null, 200)
+b.changeSession()
+await b.call('logout', {}, 403)
+await b.call('session', null, 200)
 const attempts = await Promise.allSettled([a.gift(save), a.gift(rename)])
 assert.equal(attempts.filter((r) => r.status === 'fulfilled').length, 1)
 assert.ok(
@@ -129,7 +152,10 @@ await a.gift(remove, 409)
 assert.equal((await a.gift(open)).revision, 2)
 await a.call('logout', {}, 200)
 await a.gift(open, 401)
-await a.call('session', null, 401)
+assert.equal(
+  (await a.call<{ error: string }>('session', null, 401)).error,
+  'signedOut',
+)
 await a.call('login', first, 200)
 assert.equal((await a.call<Creator>('session', null, 200)).id, owner.id)
 assert.deepEqual((await a.gift(open)).draft, draft)

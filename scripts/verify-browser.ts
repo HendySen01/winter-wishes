@@ -74,6 +74,59 @@ async function auth(p: Page, create = false) {
 }
 async function named(p: Page, action: string, name: string) {
   await click(p, action)
+  const input = p.locator('.library form input')
+  const samples: Record<string, string> = {
+    'Import local gift': '🎄'.repeat(80),
+    'New gift': 'a'.repeat(80),
+    'Rename Cloud B': '雪'.repeat(80),
+    'Copy saved version Cloud A': 'A冬🎄!'.repeat(20),
+    'Save as a new gift': '👩‍💻❄️'.repeat(16),
+  }
+  const expected = samples[action]
+  assert.equal(Array.from(expected).length, 80)
+  await input.fill('')
+  assert.ok(await button(p, 'Confirm').isDisabled())
+  if (action === 'Import local gift') {
+    await p
+      .context()
+      .grantPermissions(['clipboard-write', 'clipboard-read'], { origin })
+    await p.evaluate(
+      (text) => navigator.clipboard.writeText(text),
+      expected + '🎄',
+    )
+    await input.press('Control+v')
+    assert.equal(await input.inputValue(), expected)
+    await input.press('Backspace')
+    assert.equal(Array.from(await input.inputValue()).length, 79)
+    await p.keyboard.insertText('🎄')
+    await p.keyboard.insertText('🎄')
+    await shot(p, 'desktop-80')
+  } else if (action === 'Rename Cloud B') {
+    await input.fill('雪'.repeat(79))
+    const cdp = await p.context().newCDPSession(p)
+    await cdp.send('Input.imeSetComposition', {
+      text: 'xue',
+      selectionStart: 3,
+      selectionEnd: 3,
+    })
+    assert.ok((await input.inputValue()).endsWith('xue'))
+    assert.ok(await button(p, 'Confirm').isDisabled())
+    await cdp.send('Input.insertText', { text: '雪雪' })
+    await cdp.detach()
+  } else if (action === 'New gift')
+    await input.pressSequentially(expected + 'z')
+  else await input.fill(expected + '🎄')
+  assert.equal(await input.inputValue(), expected)
+  const response = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('op=gifts') &&
+      r.request().postDataJSON().name === expected,
+  )
+  await click(p, 'Confirm')
+  assert.equal((await (await response).json()).name, expected)
+  await click(p, 'Rename ' + expected)
+  assert.equal(await input.inputValue(), expected)
+  pass(action + ' submits and reloads 80 Unicode code points')
   await p.fill('.library form input', name)
   await click(p, 'Confirm')
   await p.locator('.open').filter({ hasText: name }).waitFor()
@@ -179,6 +232,11 @@ try {
     .getByText('Saved', { exact: true })
     .waitFor()
   await shot(q, 'mobile')
+  await click(q, 'New gift')
+  await q.fill('.library form input', '🎄'.repeat(81))
+  assert.equal(await q.inputValue('.library form input'), '🎄'.repeat(80))
+  await shot(q, 'mobile-80')
+  await click(q, 'Cancel')
   pass(
     'Edge ' +
       edge.version() +
@@ -266,14 +324,31 @@ try {
   await second.click('#editor-tab-memories')
   await second.getByText(/Local keepsake/).waitFor()
   await shot(second, 'missing')
+  await second.getByRole('button', { name: 'Remove placeholder' }).click()
+  assert.equal(await second.getByText(/Local keepsake/).count(), 0)
   await second.click('#editor-tab-music')
   assert.match(
     await second.locator('[name=music-track] option:checked').innerText(),
     /unavailable/,
   )
   await library(second)
+  const removed = second.waitForRequest(
+    (r) => r.url().endsWith('op=gifts') && r.postDataJSON().action === 'save',
+  )
+  await click(second, 'Save changes')
+  const cleaned = (await removed).postDataJSON().draft
+  assert.equal(cleaned.memories.items.length, 6)
+  assert.ok(
+    cleaned.memories.items.every(
+      (m: { asset: { kind: string } }) => m.asset.kind === 'sample',
+    ),
+  )
+  await second
+    .locator('.library section')
+    .getByText('Saved', { exact: true })
+    .waitFor()
   pass(
-    'local WebP + WAV only placeholders, captions restored in illustrated fallback',
+    'local WebP + WAV only placeholders, captions restored in illustrated fallback, photo placeholder removed and saved',
   )
   await library(p)
   await click(p, 'Sign out')
@@ -318,6 +393,11 @@ try {
   await shot(q, 'zh-scene')
   await library(q)
   await shot(q, 'zh-gifts')
+  await click(q, '新建礼物')
+  await q.fill('.library form input', '🎄'.repeat(80))
+  assert.equal(await q.inputValue('.library form input'), '🎄'.repeat(80))
+  await shot(q, 'zh-80')
+  await click(q, '取消')
   await click(q, '退出登录')
   await q.waitForSelector('.library input[type=email]')
   await other.close()

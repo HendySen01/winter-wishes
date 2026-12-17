@@ -36,9 +36,11 @@ npm run preview:cloud
 
 ## 独立集成验收
 
-先构建，关闭占用 4185 的预览进程。测试机需安装 PostgreSQL 工具并可运行 initdb，加入 PATH 或指定 `PG_BIN` 目录。分别执行 `npm run check:cloud -- api` 和 `npm run check:cloud -- browser`。后者另需本机 Chrome 和 Edge，非默认 Windows 路径可设 `CHROME_PATH` 和 `EDGE_PATH`。
+从 05A 升级的隔离开发库先运行 `npm run db:migrate` 应用 002，再启动新预览并刷新旧标签页。退出时服务端撤销会话，浏览器中可能仍可见已失效的 HttpOnly Cookie，下一次登录会替换它。详见[会话边界](docs/架构设计.md#phase-05a1-会话边界与礼物名称)。
 
-每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。报告分次保存在 `artifacts/phase-05a/`。两个套件需串行运行。不要直接对已有服务运行内部脚本。
+先构建，关闭占用 4185 的预览进程。测试机需安装 PostgreSQL 工具并可运行 initdb，加入 PATH 或指定 `PG_BIN` 目录。顺序执行 `npm run check:cloud -- api`、`npm run check:cloud -- session` 和 `npm run check:cloud -- browser`。session 使用本机 Chrome 做时序测试，browser 使用 Chrome 和 Edge，非默认 Windows 路径可设 `CHROME_PATH` 和 `EDGE_PATH`。
+
+每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。报告分次保存在 `artifacts/phase-05a-1/`。不要直接对已有服务运行内部脚本。
 
 ## 工程检查
 

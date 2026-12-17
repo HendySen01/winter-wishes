@@ -17,6 +17,7 @@ export async function request<T>(
       headers: {
         'content-type': 'application/json',
         'x-wishes-user': creator?.id ?? '',
+        'x-wishes-session': creator?.sessionId ?? '',
       },
       body: body ? JSON.stringify(body) : undefined,
     })

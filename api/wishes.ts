@@ -2,6 +2,8 @@ import { database } from '../server/database'
 import type { Database } from '../server/database'
 import { credentials } from '../server/contracts'
 import { gifts } from '../server/gifts'
+import { getSessionCookie } from 'better-auth/cookies'
+import { createHash } from 'node:crypto'
 
 let db: Database | undefined
 const fail = (status: number, error: string) =>
@@ -58,43 +60,64 @@ async function route(request: Request, { pool, auth, origin }: Database) {
           '127.0.0.1'
       : '127.0.0.1',
   )
-  if (request.method === 'GET' && op === 'session') {
+  const reading = request.method === 'GET' && op === 'session'
+  if (!reading && request.method !== 'POST') return fail(405, 'invalid')
+  if (!reading && request.headers.get('origin') !== origin)
+    return fail(403, 'forbidden')
+  if (reading || op === 'gifts' || op === 'logout') {
     const session = await auth.api.getSession({ headers })
-    if (!session)
-      return fail(
-        401,
-        headers.get('cookie')?.includes('winter-wishes.session_token=')
-          ? 'expired'
-          : 'anonymous',
+    const cookie = getSessionCookie(headers, { cookiePrefix: 'winter-wishes' })
+    if (!cookie) return fail(401, 'anonymous')
+    const fingerprint = createHash('sha256').update(cookie).digest('hex')
+    if (!session) {
+      const loggedOut = await pool.query(
+        'SELECT 1 FROM wish_sign_out WHERE fingerprint=$1 AND expires_at>now()',
+        [fingerprint],
       )
-    return Response.json({ id: session.user.id, email: session.user.email })
+      return fail(401, loggedOut.rowCount ? 'signedOut' : 'expired')
+    }
+    const { id, email } = session.user
+    const sessionId = session.session.id
+    if (reading) return Response.json({ id, email, sessionId })
+    // These are preconditions only. Authorization comes from the verified Cookie.
+    const expected = request.headers.get('x-wishes-session')
+    if (
+      request.headers.get('x-wishes-user') !== id ||
+      ((op === 'logout' || expected !== null) && expected !== sessionId)
+    )
+      return fail(403, 'forbidden')
+    const input = await readJson(request)
+    if (input instanceof Response) return input
+    if (op === 'gifts') return gifts(pool, id, input.value)
+    // Record intent before revocation so a concurrent tab cannot mistake the
+    // deletion for expiry. A valid session always takes precedence over this row.
+    await pool.query(
+      `WITH cleanup AS (DELETE FROM wish_sign_out WHERE expires_at<=now())
+      INSERT INTO wish_sign_out(fingerprint,expires_at) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+      [fingerprint, session.session.expiresAt],
+    )
+    const result = await auth.handler(
+      new Request(origin + '/api/auth/sign-out', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      }),
+    )
+    if (result.status === 429) return fail(429, 'limited')
+    // Better Auth may acknowledge sign-out after a failed database delete.
+    if (!result.ok || (await auth.api.getSession({ headers })))
+      return fail(503, 'unavailable')
+    // Never expire a shared cookie here. A late response could erase a newer login.
+    return Response.json({ ok: true })
   }
-  if (request.method !== 'POST') return fail(405, 'invalid')
-  if (request.headers.get('origin') !== origin) return fail(403, 'forbidden')
+  if (op !== 'register' && op !== 'login') return fail(404, 'missing')
+  const path = op === 'register' ? 'sign-up/email' : 'sign-in/email'
   const input = await readJson(request)
   if (input instanceof Response) return input
-  if (op === 'gifts') {
-    const session = await auth.api.getSession({ headers })
-    if (!session) return fail(401, 'expired')
-    // A stale tab must never import an old draft into a different signed-in account.
-    if (request.headers.get('x-wishes-user') !== session.user.id)
-      return fail(403, 'forbidden')
-    return gifts(pool, session.user.id, input.value)
-  }
-  if (op !== 'register' && op !== 'login' && op !== 'logout')
-    return fail(404, 'missing')
-  const path =
-    op === 'register'
-      ? 'sign-up/email'
-      : op === 'login'
-        ? 'sign-in/email'
-        : 'sign-out'
-  let body = {}
-  if (op !== 'logout') {
-    const parsed = credentials.safeParse(input.value)
-    if (!parsed.success) return fail(400, 'invalid')
-    body = op === 'register' ? { ...parsed.data, name: 'Creator' } : parsed.data
-  }
+  const parsed = credentials.safeParse(input.value)
+  if (!parsed.success) return fail(400, 'invalid')
+  const body =
+    op === 'register' ? { ...parsed.data, name: 'Creator' } : parsed.data
   const result = await auth.handler(
     new Request(origin + '/api/auth/' + path, {
       method: 'POST',

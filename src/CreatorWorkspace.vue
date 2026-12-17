@@ -11,6 +11,7 @@ import {
   type Creator,
 } from './draft/cloud'
 import { CloudError, request } from './draft/client'
+import { limitGiftName, validGiftName } from './draft/giftName'
 
 const props = defineProps<{ initialDraft: WishDraft }>()
 const { t, locale } = useI18n()
@@ -31,11 +32,24 @@ const status = ref<
 >('local')
 const localMedia = computed(() => hasLocalMedia(draft.value))
 const name = ref('')
+const nameField = ref<HTMLInputElement>()
+const composing = ref(false)
+// v-model commits composition text only after compositionend. Also correct the
+// DOM when truncating back to an unchanged value (Vue may skip that patch).
+const inputName = computed({
+  get: () => name.value,
+  set: (value: string) => {
+    const limited = limitGiftName(value)
+    if (limited !== value && nameField.value) nameField.value.value = limited
+    name.value = limited
+  },
+})
 const selected = shallowRef<GiftSummary>()
 type Action = 'new' | 'import' | 'rename' | 'duplicate' | 'rescue' | 'delete'
 const action = ref<Action>()
 let creationId = ''
 let epoch = 0
+let probe = 0
 let recovery:
   { userId: string; current: GiftSummary; draft: WishDraft } | undefined
 const signal = 'winter-wishes.account'
@@ -81,11 +95,6 @@ function notifyAccount(event: 'login' | 'logout') {
   }
 }
 function accept(next: Creator) {
-  if (user.value && user.value.id !== next.id) {
-    clear()
-    error.value = 'forbidden'
-    return false
-  }
   user.value = next
   if (recovery?.userId === next.id) {
     if (!discard()) {
@@ -109,7 +118,9 @@ async function run(fn: () => Promise<void>) {
   } catch (e) {
     if (token !== epoch) return
     const reason = e instanceof CloudError ? e.message : 'unavailable'
-    if (reason === 'expired' || reason === 'anonymous') {
+    if (reason === 'signedOut') {
+      if (user.value || recovery) clear()
+    } else if (reason === 'expired' || reason === 'anonymous') {
       if (user.value) clear(true)
       else if (reason === 'expired' || recovery) error.value = 'expired'
     } else if (reason === 'forbidden') {
@@ -126,21 +137,30 @@ async function run(fn: () => Promise<void>) {
   }
 }
 // Ignore late responses after a sign-out or account transition.
-async function call<T>(op: string, body?: unknown) {
+async function call<T>(op: string, body?: unknown, expected = user.value) {
   const token = epoch
-  const result = await request<T>(op, body, user.value)
+  const result = await request<T>(op, body, expected)
   if (token !== epoch) throw new Error('stale')
   return result
 }
-function gifts<T>(body: unknown) {
-  return call<T>('gifts', body)
+async function gifts<T>(body: unknown, expected = user.value) {
+  const result = await call<T>('gifts', body, expected)
+  // A storage event may be missing, or arrive after this response.
+  const latest = await call<Creator>('session')
+  if (latest.sessionId !== expected?.sessionId || latest.id !== expected.id)
+    throw new CloudError('forbidden')
+  return result
 }
 async function refresh() {
   list.value = await gifts<GiftSummary[]>({ action: 'list' })
 }
 async function session() {
   const next = await call<Creator>('session')
-  if (accept(next)) await refresh()
+  if (user.value && user.value.sessionId !== next.sessionId)
+    throw new CloudError('forbidden')
+  if (recovery && recovery.userId !== next.id) recovery = undefined
+  const rows = await gifts<GiftSummary[]>({ action: 'list' }, next)
+  if (accept(next)) list.value = rows
 }
 function show() {
   action.value = undefined
@@ -186,6 +206,7 @@ function open(item: GiftSummary) {
   })
 }
 function choose(kind: Action, item?: GiftSummary) {
+  composing.value = false
   error.value = ''
   action.value = kind
   selected.value = item
@@ -218,6 +239,10 @@ function submit() {
   const kind = action.value
   const row = selected.value
   if (!kind || (kind === 'new' && !discard())) return
+  if (kind !== 'delete') {
+    if (composing.value || !validGiftName(name.value)) return
+    name.value = name.value.trim()
+  }
   void run(async () => {
     if (kind === 'delete' && row) {
       if (row.id === current.value?.id && !discard()) return
@@ -263,30 +288,38 @@ function submit() {
     selected.value = undefined
   })
 }
+async function reconcile() {
+  const previous = user.value
+  const pending = recovery
+  if (!previous && !pending) return
+  const check = ++probe
+  const obsolete = () =>
+    check !== probe || previous !== user.value || pending !== recovery
+  try {
+    const next = await request<Creator>('session')
+    if (obsolete()) return
+    if (
+      previous
+        ? next.sessionId !== previous.sessionId
+        : pending?.userId !== next.id
+    )
+      clear()
+  } catch (e) {
+    if (obsolete()) return
+    // Transport failures say nothing about the identity. Keep the edits.
+    if (!(e instanceof CloudError)) return
+    if (e.message === 'signedOut') clear()
+    else if (previous && (e.message === 'expired' || e.message === 'anonymous'))
+      clear(true)
+  }
+}
 function recheck() {
-  if (!user.value || busy.value || document.hidden) return
-  void run(async () => {
-    const next = await call<Creator>('session')
-    if (user.value?.id !== next.id) clear()
-  })
+  if (!document.hidden && !busy.value) void reconcile()
 }
 window.addEventListener(
   'storage',
   (event) => {
-    if (event.key !== signal) return
-    if (event.newValue?.startsWith('logout')) {
-      if (user.value || recovery) clear()
-    } else if (user.value || recovery) {
-      const token = epoch
-      const previous = user.value?.id ?? recovery?.userId
-      void call<Creator>('session')
-        .then((next) => {
-          if (next.id !== previous) clear()
-        })
-        .catch(() => {
-          if (token === epoch) clear(true)
-        })
-    }
+    if (event.key === signal) void reconcile()
   },
   { signal: listeners.signal },
 )
@@ -304,7 +337,11 @@ window.addEventListener(
   },
   { signal: listeners.signal },
 )
-onUnmounted(() => listeners.abort())
+const fallbackCheck = window.setInterval(recheck, 15000)
+onUnmounted(() => {
+  clearInterval(fallbackCheck)
+  listeners.abort()
+})
 </script>
 
 <template>
@@ -401,7 +438,12 @@ onUnmounted(() => listeners.abort())
         <p v-if="action === 'delete'">{{ t('cloud.confirm') }}</p>
         <label v-else
           >{{ t('cloud.name')
-          }}<input v-model.trim="name" maxlength="80" required
+          }}<input
+            ref="nameField"
+            v-model="inputName"
+            @compositionstart="composing = true"
+            @compositionend="composing = false"
+            required
         /></label>
         <div class="actions">
           <button type="button" :disabled="busy" @click="cancelAction">
@@ -409,7 +451,10 @@ onUnmounted(() => listeners.abort())
           </button>
           <button
             :class="action === 'delete' ? 'danger' : 'primary'"
-            :disabled="busy || (action !== 'delete' && !name.trim())"
+            :disabled="
+              busy ||
+              (action !== 'delete' && (composing || !validGiftName(name)))
+            "
           >
             {{ t(action === 'delete' ? 'cloud.delete' : 'cloud.ok') }}
           </button>
