@@ -41,7 +41,13 @@ export default {
     expired: '登录已过期。请在本标签页重新登录原账号，恢复待保存的修改。',
     expiredShort: '请重新登录',
     media:
-      '本机照片和音乐尚未上传，仅保存占位信息和文案。重新打开后需重新选择文件。',
+      '导入或保存只记录占位和文案。点击「上传私人文件」发送当前可用的本机照片和音乐，完成后请保存更改。',
+    upload: '上传私人文件',
+    replace: '替换文件',
+    privateTrack: '私人音乐',
+    quota: '私人存储已满，请删除不用的草稿，清理后重试。',
+    mediaInvalid: '媒体无效或超过限制，请替换文件后重试。',
+    mediaMissing: '部分文件暂不可用，请重新打开礼物或替换文件。',
     unlinked: '本机文件未上传',
     remove: '移除占位',
   },
@@ -253,8 +259,7 @@ export default {
     resetAll: '重置草稿',
     resetWarning: '重置场景、贺卡和音乐，移除本地照片和音频，并恢复示例素材？',
     keepEditing: '继续编辑',
-    privacy:
-      '文件仅在当前标签页可用，不会上传。可在「我的礼物」中保存配置和文案。',
+    privacy: '仅点击「我的礼物」中的「上传私人文件」后才会上传。',
     earlier: '将照片前移',
     later: '将照片后移',
     viewPhoto: '查看照片',
@@ -313,7 +318,7 @@ export default {
     reset: '恢复音乐和开场默认值',
     validating: '正在检查音频…',
     localHint:
-      '支持 MP3、WAV、M4A、OGG，最多 {size} MiB 和 {minutes} 分钟。本机音频仅限当前标签页，不会上传。',
+      '支持 MP3、WAV、M4A、OGG，最多 {size} MiB 和 {minutes} 分钟。可在「我的礼物」中主动上传音频。',
     tracks: {
       'candle-piano': '烛光钢琴',
       'snow-box': '落雪八音盒',

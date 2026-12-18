@@ -43,7 +43,15 @@ export default {
       'Session expired. Sign back into the same account in this tab to recover pending edits.',
     expiredShort: 'Sign in again',
     media:
-      'Local files are never uploaded. Only placeholders and text are saved. Reopening requires selecting files again.',
+      'Save or import to keep placeholders. Choose Upload private files to transfer available photos and music, then save changes.',
+    upload: 'Upload private files',
+    replace: 'Replace file',
+    privateTrack: 'Private audio',
+    quota:
+      'Storage limit reached. Remove unused drafts and retry after cleanup.',
+    mediaInvalid: 'Invalid or oversized media. Replace the file and retry.',
+    mediaMissing:
+      'Some files are unavailable. Reopen the gift or replace the files.',
     unlinked: 'Local file unavailable',
     remove: 'Remove placeholder',
   },
@@ -260,8 +268,7 @@ export default {
     resetWarning:
       'Reset the scene, card and music, remove local photos and audio, and restore the samples?',
     keepEditing: 'Keep editing',
-    privacy:
-      'Files stay in this tab and are never uploaded. Save settings and text in My gifts.',
+    privacy: 'Only Upload private files in My gifts sends files.',
     earlier: 'Move photo earlier',
     later: 'Move photo later',
     viewPhoto: 'View photo',
@@ -320,7 +327,7 @@ export default {
     reset: 'Reset music and opening',
     validating: 'Checking audio…',
     localHint:
-      'MP3, WAV, M4A or OGG. Up to {size} MiB and {minutes} minutes. Audio stays in this tab and is never uploaded.',
+      'MP3, WAV, M4A or OGG. Up to {size} MiB and {minutes} minutes. Upload audio explicitly in My gifts.',
     tracks: {
       'candle-piano': 'Candlelight Piano',
       'snow-box': 'Snowfall Music Box',

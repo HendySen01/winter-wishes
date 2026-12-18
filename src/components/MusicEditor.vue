@@ -71,6 +71,9 @@ function load(event: Event) {
         <option v-for="(label, key) in tracks" :key="key" :value="key">
           {{ t(label) }}
         </option>
+        <option v-if="music.track.kind === 'stored'" :value="music.track.key">
+          {{ t('cloud.privateTrack') }}
+        </option>
         <option v-if="local" value="local">{{ local.label }}</option>
         <option
           v-else-if="music.track.kind === 'session'"

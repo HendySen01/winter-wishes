@@ -39,6 +39,7 @@ import { createMusicPlayer } from './music/player'
 import type { Playback } from './music/player'
 import { builtinAudio, defaultMusic, normalizeMusic } from './music/model'
 import type { MusicSettings } from './music/model'
+import type { LocalMedia } from './draft/transfer'
 import { createAudioResources } from './music/resources'
 import type { LocalTrack, AudioIssue } from './music/resources'
 import { nextGiftStage } from './visitor/flow'
@@ -197,7 +198,7 @@ const catalog = shallowRef(
 const photos = computed(() =>
   resolveMemories(draft.value.memories, (asset) =>
     asset.kind === 'stored'
-      ? props.resolveStoredPhoto?.(asset.key)
+      ? (catalog.value.get(asset.key) ?? props.resolveStoredPhoto?.(asset.key))
       : catalog.value.get(asset.key),
   ),
 )
@@ -395,7 +396,7 @@ function replacePhotos(next: readonly Photo[]) {
   setPhotos(next, false)
 }
 
-async function importPhotos(files: File[]) {
+async function importPhotos(files: File[], replaceId?: string) {
   if (importing.value) return
   importing.value = true
   issues.value = {}
@@ -407,8 +408,9 @@ async function importPhotos(files: File[]) {
     for (const [index, file] of files.entries()) {
       if (destroyed) return
       if (
+        !replaceId &&
         next.length + draft.value.memories.items.length - photos.value.length >=
-        photoLimit
+          photoLimit
       ) {
         failures.limit = files.length - index
         break
@@ -418,6 +420,32 @@ async function importPhotos(files: File[]) {
       if (typeof result === 'string')
         failures[result] = (failures[result] ?? 0) + 1
       else {
+        if (replaceId) {
+          const { memories } = draft.value
+          const old = catalog.value.get(replaceId)
+          const updated = new Map(catalog.value)
+          updated.delete(replaceId)
+          updated.set(result.id, result)
+          catalog.value = updated
+          draft.value = {
+            ...draft.value,
+            memories: {
+              ...memories,
+              items: memories.items.map((item) =>
+                item.id === replaceId
+                  ? {
+                      ...item,
+                      id: result.id,
+                      asset: { kind: 'session', key: result.id },
+                    }
+                  : item,
+              ),
+            },
+          }
+          if (old) resources.release(old)
+          added.value = 1
+          return
+        }
         next.push(result)
         order++
       }
@@ -556,6 +584,79 @@ function resetPhotoSizes() {
   }
 }
 
+let privateTrack: LocalTrack | undefined
+
+function localFiles() {
+  const files: LocalMedia[] = []
+  for (const { asset } of draft.value.memories.items) {
+    const photo = catalog.value.get(asset.key)
+    if (asset.kind === 'session' && photo?.source === 'local')
+      files.push({ key: asset.key, kind: 'photo', url: photo.asset.viewer })
+  }
+  const track = draft.value.music.track
+  if (track.kind === 'session' && localTrack.value?.key === track.key)
+    files.push({ key: track.key, kind: 'audio', url: localTrack.value.url })
+  return files
+}
+function bindPhoto(photo: Photo, key: string) {
+  resources.rekey(photo.id, key)
+  const next = new Map(catalog.value)
+  next.delete(photo.id)
+  next.set(key, { ...photo, id: key })
+  catalog.value = next
+}
+function uploaded(file: LocalMedia, key: string) {
+  if (file.kind === 'audio' && localTrack.value?.key === file.key) {
+    audioResources.rekey(file.key, key)
+    privateTrack = { ...localTrack.value, key }
+    localTrack.value = undefined
+    patchMusic({ track: { kind: 'stored', key } })
+  } else if (file.kind === 'photo') {
+    const photo = catalog.value.get(file.key)
+    if (!photo) return
+    bindPhoto(photo, key)
+    const { memories } = draft.value
+    draft.value = {
+      ...draft.value,
+      memories: {
+        ...memories,
+        items: memories.items.map((item) =>
+          item.id === file.key
+            ? { ...item, id: key, asset: { kind: 'stored', key } }
+            : item,
+        ),
+      },
+    }
+  }
+}
+async function restore(key: string, blob: Blob) {
+  if (destroyed) return false
+  if (blob.type === 'image/webp') {
+    const photo = await resources.prepare(
+      new File([blob], 'image.webp', { type: blob.type }),
+      0,
+    )
+    if (typeof photo === 'string' || destroyed) return false
+    bindPhoto(photo, key)
+    return true
+  }
+  const ext: Record<string, string> = {
+    'audio/mpeg': 'mp3',
+    'audio/mp4': 'm4a',
+    'audio/wav': 'wav',
+    'audio/ogg': 'ogg',
+  }
+  const track = await audioResources.prepare(
+    new File([blob], 'track.' + ext[blob.type], { type: blob.type }),
+  )
+  if (typeof track === 'string' || destroyed) return false
+  audioResources.rekey(track.key, key)
+  privateTrack = { ...track, key }
+  configureMusic()
+  return true
+}
+defineExpose({ localFiles, uploaded, restore })
+
 function configureMusic() {
   const settings = draft.value.music
   const { track } = settings
@@ -564,7 +665,9 @@ function configureMusic() {
     track.kind === 'builtin'
       ? builtinAudio(track.key)
       : track.kind === 'stored'
-        ? props.resolveStoredAudio?.(track.key)
+        ? privateTrack?.key === track.key
+          ? privateTrack.url
+          : props.resolveStoredAudio?.(track.key)
         : local?.key === track.key
           ? local.url
           : undefined
@@ -572,6 +675,10 @@ function configureMusic() {
 }
 
 function patchMusic(patch: Partial<MusicSettings>) {
+  if (patch.track && privateTrack && patch.track.key !== privateTrack.key) {
+    audioResources.release(privateTrack)
+    privateTrack = undefined
+  }
   draft.value = {
     ...draft.value,
     music: normalizeMusic({ ...draft.value.music, ...patch }),

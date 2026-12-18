@@ -145,6 +145,7 @@ function resized(
 
 export interface PhotoResources {
   prepare(file: File, order: number): Promise<Photo | ImportIssue>
+  rekey(from: string, to: string): void
   release(photo: Photo): void
   dispose(): void
 }
@@ -201,6 +202,13 @@ export function createLocalPhotoResources(url = URL): PhotoResources {
         }
       } catch {
         return 'decode'
+      }
+    },
+    rekey(from, to) {
+      const asset = owned.get(from)
+      if (asset) {
+        owned.delete(from)
+        owned.set(to, asset)
       }
     },
     release(photo) {

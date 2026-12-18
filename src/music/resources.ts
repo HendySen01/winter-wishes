@@ -101,6 +101,13 @@ export function createAudioResources() {
         return 'decode'
       }
     },
+    rekey(from: string, to: string) {
+      const url = owned.get(from)
+      if (url) {
+        owned.delete(from)
+        owned.set(to, url)
+      }
+    },
     release(track: LocalTrack) {
       if (owned.delete(track.key)) URL.revokeObjectURL(track.url)
     },

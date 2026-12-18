@@ -18,7 +18,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   open: [id: string]
-  load: [files: File[]]
+  load: [files: File[], replaceId?: string]
   remove: [id: string]
   clear: []
   restore: []
@@ -32,6 +32,12 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const input = ref<HTMLInputElement>()
+const replacement = ref<string>()
+function chooseFiles(id?: string) {
+  replacement.value = id
+  input.value!.multiple = !id
+  input.value!.click()
+}
 const add = ref<HTMLButtonElement>()
 const list = ref<HTMLElement>()
 const selectedId = ref<string>()
@@ -59,7 +65,8 @@ watch(
 
 function pickFiles(event: Event) {
   const element = event.currentTarget as HTMLInputElement
-  if (element.files?.length) emit('load', Array.from(element.files))
+  if (element.files?.length)
+    emit('load', Array.from(element.files), replacement.value)
   element.value = ''
 }
 
@@ -122,7 +129,7 @@ function changeText(
       type="button"
       class="editor-button"
       :disabled="importing || memories.items.length >= photoLimit"
-      @click="input?.click()"
+      @click="chooseFiles()"
     >
       <Upload :size="15" aria-hidden="true" />{{ t('photos.import') }}
     </button>
@@ -135,7 +142,17 @@ function changeText(
     :key="item.id"
     class="editor-hint"
   >
-    {{ t('cloud.unlinked') }} · {{ item.title || item.caption }}
+    {{
+      t(item.asset.kind === 'stored' ? 'cloud.mediaMissing' : 'cloud.unlinked')
+    }}
+    · {{ item.title || item.caption }}
+    <button
+      class="editor-button"
+      :disabled="importing"
+      @click="chooseFiles(item.id)"
+    >
+      {{ t('cloud.replace') }}
+    </button>
     <button
       class="editor-button"
       :disabled="importing"
@@ -197,6 +214,14 @@ function changeText(
         @click="emit('open', selected.id)"
       >
         <Eye :size="16" aria-hidden="true" />{{ t('editor.viewPhoto') }}
+      </button>
+      <button
+        type="button"
+        class="editor-button"
+        :disabled="importing"
+        @click="chooseFiles(selected.id)"
+      >
+        {{ t('cloud.replace') }}
       </button>
       <button
         type="button"

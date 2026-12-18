@@ -1,6 +1,7 @@
 import { database } from '../server/database'
 import type { Database } from '../server/database'
 import { credentials } from '../server/contracts'
+import { reserve, uploadPart, readMedia } from '../server/media'
 import { gifts } from '../server/gifts'
 import { getSessionCookie } from 'better-auth/cookies'
 import { createHash } from 'node:crypto'
@@ -60,11 +61,21 @@ async function route(request: Request, { pool, auth, origin }: Database) {
           '127.0.0.1'
       : '127.0.0.1',
   )
-  const reading = request.method === 'GET' && op === 'session'
+  const reading =
+    request.method === 'GET' && (op === 'session' || op === 'media')
   if (!reading && request.method !== 'POST') return fail(405, 'invalid')
-  if (!reading && request.headers.get('origin') !== origin)
+  if (
+    (!reading || (op === 'media' && request.headers.has('origin'))) &&
+    request.headers.get('origin') !== origin
+  )
     return fail(403, 'forbidden')
-  if (reading || op === 'gifts' || op === 'logout') {
+  if (
+    reading ||
+    op === 'reserve' ||
+    op === 'part' ||
+    op === 'gifts' ||
+    op === 'logout'
+  ) {
     const session = await auth.api.getSession({ headers })
     const cookie = getSessionCookie(headers, { cookiePrefix: 'winter-wishes' })
     if (!cookie) return fail(401, 'anonymous')
@@ -78,16 +89,25 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     }
     const { id, email } = session.user
     const sessionId = session.session.id
-    if (reading) return Response.json({ id, email, sessionId })
+    if (reading && op === 'session')
+      return Response.json({
+        id,
+        email,
+        sessionId,
+        remainingMs: Math.max(
+          0,
+          session.session.expiresAt.getTime() - Date.now(),
+        ),
+      })
     // These are preconditions only. Authorization comes from the verified Cookie.
     const expected = request.headers.get('x-wishes-session')
-    if (
-      request.headers.get('x-wishes-user') !== id ||
-      ((op === 'logout' || expected !== null) && expected !== sessionId)
-    )
+    if (request.headers.get('x-wishes-user') !== id || expected !== sessionId)
       return fail(403, 'forbidden')
+    if (op === 'media') return readMedia(pool, id, request)
+    if (op === 'part') return uploadPart(pool, id, sessionId, request)
     const input = await readJson(request)
     if (input instanceof Response) return input
+    if (op === 'reserve') return reserve(pool, id, sessionId, input.value)
     if (op === 'gifts') return gifts(pool, id, input.value)
     // Record intent before revocation so a concurrent tab cannot mistake the
     // deletion for expiry. A valid session always takes precedence over this row.
@@ -145,6 +165,7 @@ export default {
       response = fail(503, 'unavailable')
     }
     response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('Vercel-CDN-Cache-Control', 'no-store')
     response.headers.set('X-Content-Type-Options', 'nosniff')
     return response
   },

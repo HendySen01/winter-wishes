@@ -51,7 +51,7 @@ const emit = defineEmits<{
   resetAll: []
   card: [field: CardField, value: string]
   open: [id: string]
-  load: [files: File[]]
+  load: [files: File[], replaceId?: string]
   remove: [id: string]
   clear: []
   restore: []
@@ -191,7 +191,7 @@ function escape(event: KeyboardEvent) {
           :issues="issues"
           :added="added"
           @open="emit('open', $event)"
-          @load="emit('load', $event)"
+          @load="(files, id) => emit('load', files, id)"
           @remove="emit('remove', $event)"
           @clear="emit('clear')"
           @restore="emit('restore')"

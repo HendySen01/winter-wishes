@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { nextTick, computed, onUnmounted, ref, shallowRef } from 'vue'
 import { Cloud, X, Gift, Copy, Pencil, Trash2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import App from './App.vue'
@@ -10,6 +10,7 @@ import {
   type CloudGift,
   type Creator,
 } from './draft/cloud'
+import { transfer } from './draft/transfer'
 import { CloudError, request } from './draft/client'
 import { limitGiftName, validGiftName } from './draft/giftName'
 
@@ -23,6 +24,87 @@ const user = shallowRef<Creator>()
 const current = shallowRef<GiftSummary>()
 const list = shallowRef<GiftSummary[]>([])
 const draft = shallowRef(props.initialDraft)
+const app = shallowRef<InstanceType<typeof App>>()
+const progress = ref<number>()
+const uploading = ref(false)
+let expiryTimer: number | undefined
+let deadline = Infinity
+let pending: AbortController | undefined
+function stopTransfer() {
+  pending?.abort()
+  pending = undefined
+  progress.value = undefined
+  uploading.value = false
+}
+async function checkIdentity(expected: Creator, signal: AbortSignal) {
+  const next = await call<Creator>('session')
+  if (signal.aborted) throw Error('cancelled')
+  if (next.id !== expected.id || next.sessionId !== expected.sessionId)
+    throw new CloudError('forbidden')
+}
+async function restoreMedia() {
+  const expected = user.value!
+  const assets = [
+    ...draft.value.memories.items.map((item) => item.asset),
+    draft.value.music.track,
+  ].filter((asset) => asset.kind === 'stored')
+  if (!assets.length) return
+  const controller = (pending = new AbortController())
+  const { signal } = controller
+  const client = transfer(expected, signal)
+  let missing = false
+  try {
+    await nextTick()
+    const target = app.value
+    for (const [index, { key }] of assets.entries()) {
+      if (signal.aborted) return
+      progress.value = index / assets.length
+      try {
+        const blob = await client.read(key)
+        await checkIdentity(expected, signal)
+        if (!(await target?.restore(key, blob))) missing = true
+      } catch (e) {
+        if (signal.aborted) return
+        if (
+          e instanceof CloudError &&
+          ['expired', 'forbidden', 'anonymous', 'signedOut'].includes(e.message)
+        )
+          throw e
+        missing = true
+      }
+    }
+    if (!signal.aborted) await checkIdentity(expected, signal)
+    if (missing && !signal.aborted) error.value = 'mediaMissing'
+  } finally {
+    if (pending === controller) stopTransfer()
+  }
+}
+function upload() {
+  void run(async () => {
+    const files = app.value?.localFiles()
+    if (!files?.length) throw new CloudError('unlinked')
+    const expected = user.value!
+    const controller = (pending = new AbortController())
+    const { signal } = controller
+    const client = transfer(expected, signal)
+    uploading.value = true
+    progress.value = 0
+    try {
+      for (const [index, file] of files.entries()) {
+        const key = await client.upload(file, (value) => {
+          if (!signal.aborted) progress.value = (index + value) / files.length
+        })
+        await checkIdentity(expected, signal)
+        if (signal.aborted) return
+        app.value?.uploaded(file, key)
+      }
+    } catch (e) {
+      if (!signal.aborted) throw e
+    } finally {
+      if (pending === controller) stopTransfer()
+    }
+  })
+}
 const sceneKey = ref(0)
 const busy = ref(false)
 const error = ref('')
@@ -69,6 +151,9 @@ function reset(value = props.initialDraft, gift?: GiftSummary) {
   sceneKey.value++
 }
 function clear(expired = false) {
+  clearTimeout(expiryTimer)
+  deadline = Infinity
+  stopTransfer()
   epoch++
   busy.value = false
   if (expired && user.value && current.value && dirty.value)
@@ -95,6 +180,9 @@ function notifyAccount(event: 'login' | 'logout') {
   }
 }
 function accept(next: Creator) {
+  clearTimeout(expiryTimer)
+  deadline = Date.now() + next.remainingMs
+  expiryTimer = window.setTimeout(() => clear(true), next.remainingMs)
   user.value = next
   if (recovery?.userId === next.id) {
     if (!discard()) {
@@ -160,7 +248,11 @@ async function session() {
     throw new CloudError('forbidden')
   if (recovery && recovery.userId !== next.id) recovery = undefined
   const rows = await gifts<GiftSummary[]>({ action: 'list' }, next)
-  if (accept(next)) list.value = rows
+  const restoring = recovery?.userId === next.id
+  if (accept(next)) {
+    list.value = rows
+    if (restoring) await restoreMedia()
+  }
 }
 function show() {
   action.value = undefined
@@ -202,7 +294,8 @@ function open(item: GiftSummary) {
   void run(async () => {
     const gift = await gifts<CloudGift>({ action: 'open', id: item.id })
     reset(gift.draft, gift)
-    dialog.value?.close()
+    await restoreMedia()
+    if (!error.value && current.value?.id === gift.id) dialog.value?.close()
   })
 }
 function choose(kind: Action, item?: GiftSummary) {
@@ -314,7 +407,11 @@ async function reconcile() {
   }
 }
 function recheck() {
-  if (!document.hidden && !busy.value) void reconcile()
+  if (user.value && Date.now() >= deadline) {
+    clear(true)
+    return
+  }
+  if (!document.hidden && (!busy.value || pending)) void reconcile()
 }
 window.addEventListener(
   'storage',
@@ -339,13 +436,15 @@ window.addEventListener(
 )
 const fallbackCheck = window.setInterval(recheck, 15000)
 onUnmounted(() => {
+  stopTransfer()
+  clearTimeout(expiryTimer)
   clearInterval(fallbackCheck)
   listeners.abort()
 })
 </script>
 
 <template>
-  <App :key="sceneKey" :initial-draft="draft" @change="changed">
+  <App ref="app" :key="sceneKey" :initial-draft="draft" @change="changed">
     <template #cloud="{ busy: importing }">
       <button
         type="button"
@@ -385,7 +484,13 @@ onUnmounted(() => {
       </button>
     </header>
     <p v-if="error" role="alert">{{ t('cloud.' + error) }}</p>
-    <p v-if="busy" role="status">
+    <div v-if="progress !== undefined" role="status">
+      <progress :value="progress" max="1" /> {{ Math.floor(progress * 100) }}%
+      <button v-if="uploading" @click="stopTransfer">
+        {{ t('cloud.cancel') }}
+      </button>
+    </div>
+    <p v-else-if="busy" role="status">
       {{ t(status === 'saving' ? 'cloud.saving' : 'cloud.loading') }}
     </p>
     <form v-if="!user" @submit.prevent="authenticate">
@@ -433,6 +538,13 @@ onUnmounted(() => {
         </button>
       </div>
       <p v-if="localMedia">{{ t('cloud.media') }}</p>
+      <button
+        v-if="localMedia && current && !action && app?.localFiles().length"
+        :disabled="busy"
+        @click="upload"
+      >
+        {{ t('cloud.upload') }}
+      </button>
       <form v-if="action" @submit.prevent="submit">
         <h3>{{ t('cloud.' + action) }} {{ selected?.name }}</h3>
         <p v-if="action === 'delete'">{{ t('cloud.confirm') }}</p>

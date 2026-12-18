@@ -6,6 +6,8 @@ import { samplePhotos } from '../src/memories/model'
 import { validGiftName } from '../src/draft/giftName'
 
 const localKey = /^[a-f0-9]{32}$/
+const stored = (key: string) =>
+  z.uuidv4().safeParse(key).success && key === key.toLowerCase()
 const samples = new Set(samplePhotos.map((photo) => photo.id))
 export function validDraft(input: unknown): input is WishDraft {
   const draft = normalizeDraft(input)
@@ -14,6 +16,7 @@ export function validDraft(input: unknown): input is WishDraft {
   const { track } = draft.music
   if (
     track.kind !== 'builtin' &&
+    !(track.kind === 'stored' && stored(track.key)) &&
     !(track.kind === 'session' && localKey.test(track.key))
   )
     return false
@@ -23,7 +26,9 @@ export function validDraft(input: unknown): input is WishDraft {
     if (
       asset.kind === 'sample'
         ? !samples.has(id)
-        : asset.kind !== 'session' || !localKey.test(id)
+        : asset.kind === 'stored'
+          ? !stored(id)
+          : asset.kind !== 'session' || !localKey.test(id)
     )
       return false
     mounts.add(mountOrder)

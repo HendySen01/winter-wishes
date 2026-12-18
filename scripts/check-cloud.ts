@@ -7,8 +7,8 @@ import { createServer } from 'node:net'
 import { once } from 'node:events'
 
 const suite = process.argv[2]
-if (!['api', 'browser', 'session'].includes(suite))
-  throw Error('Choose api, browser or session')
+if (!['api', 'browser', 'session', 'media', 'files'].includes(suite))
+  throw Error('Choose api, browser, media, files or session')
 const executable = (name: string) =>
   join(
     process.env.PG_BIN ?? '',
@@ -21,7 +21,7 @@ await once(probe, 'listening')
 probe.close()
 await once(probe, 'close')
 
-const root = resolve('artifacts/phase-05a-1')
+const root = resolve('artifacts/phase-05b')
 mkdirSync(root, { recursive: true })
 const out = join(root, new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(out)
@@ -42,13 +42,14 @@ writeFileSync(
     2,
   ),
 )
-const data = mkdtempSync(join(tmpdir(), 'ww05a-'))
+const data = mkdtempSync(join(tmpdir(), 'ww05b-'))
 const pw = randomBytes(24).toString('hex')
 const url = new URL('postgresql://127.0.0.1:56494/postgres')
 url.username = 'tester'
 url.password = pw
 const env = {
   ...process.env,
+  WISH_MEDIA_DIR: data + '-files',
   DATABASE_URL: url.href,
   DATABASE_URL_DIRECT: url.href,
   BETTER_AUTH_SECRET: randomBytes(40).toString('hex'),
@@ -116,7 +117,12 @@ try {
   }
   process.env.EVIDENCE = out
   process.env.BETTER_AUTH_URL = origin
-  if (suite === 'api') {
+  if (suite === 'files') await import('./verify-files')
+  else if (suite === 'media') {
+    process.env.WW_TEST_DATABASE = url.href
+    process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR
+    await import('./verify-media')
+  } else if (suite === 'api') {
     process.env.WW_TEST_DATABASE = url.href
     await import('./verify-cloud')
   } else if (suite === 'session') await import('./verify-session')

@@ -13,6 +13,7 @@ export interface Creator {
   id: string
   email: string
   sessionId: string
+  remainingMs: number
 }
 
 // 05B resolves opaque IDs under an authenticated grant. No URLs in documents.
