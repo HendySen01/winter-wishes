@@ -81,6 +81,7 @@ import type {
 
 const props = defineProps<{
   visitorOnly?: boolean
+  confirmOpen?: () => Promise<boolean>
   initialDraft?: unknown
   resolveStoredPhoto?: (key: string) => Photo | undefined
   resolveStoredAudio?: (key: string) => string | undefined
@@ -776,8 +777,18 @@ function revealGift(skip = false) {
   })
 }
 
-function openGift() {
+const checkingOpen = ref(false)
+async function openGift() {
+  if (checkingOpen.value) return
   if (mode.value !== 'gift' || giftStage.value !== 'sealed') return
+  if (props.confirmOpen) {
+    checkingOpen.value = true
+    try {
+      if (!(await props.confirmOpen())) return
+    } finally {
+      checkingOpen.value = false
+    }
+  }
   giftStage.value = nextGiftStage(giftStage.value, 'open')
   if (draft.value.music.enabled) void player.play()
   if (reduced.value || !draft.value.opening.motion) revealGift()
@@ -1493,6 +1504,8 @@ onUnmounted(() => {
         :recipient="draft.card.recipient"
         :opening="giftStage === 'opening'"
         :can-edit="!visitorOnly"
+        :disclose="!!confirmOpen"
+        :checking="checkingOpen"
         @open="openGift"
         @skip="
           revealGift(

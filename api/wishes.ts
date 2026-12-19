@@ -70,8 +70,14 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     request.headers.get('origin') !== origin
   )
     return fail(403, 'forbidden')
-  if (op === 'visit' || op === 'sharedMedia')
-    return visit(pool, request, op === 'sharedMedia')
+  if (op === 'visit' || op === 'sharedMedia' || op === 'openGift') {
+    const input =
+      op === 'visit' && request.headers.has('content-type')
+        ? await readJson(request)
+        : { value: {} }
+    if (input instanceof Response) return input
+    return visit(pool, request, op, input.value)
+  }
   if (
     op === 'publications' ||
     reading ||

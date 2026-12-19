@@ -9,6 +9,8 @@ const props = defineProps<{
   recipient: string
   opening: boolean
   canEdit: boolean
+  disclose?: boolean
+  checking?: boolean
 }>()
 const emit = defineEmits<{ open: []; skip: []; back: [] }>()
 const { t } = useI18n()
@@ -25,7 +27,7 @@ watch(
 <template>
   <section
     class="gift-gate"
-    :class="{ 'is-opening': opening, 'box-gate': box }"
+    :class="{ 'is-opening': opening, 'box-gate': box, 'shared-gate': disclose }"
     aria-labelledby="gift-title"
   >
     <header class="gift-masthead">
@@ -45,14 +47,16 @@ watch(
           {{ t('gift.recipient', { name: recipient }) }}
         </p>
         <h1 id="gift-title">{{ t('gift.title') }}</h1>
-        <p>{{ t('gift.intro') }}</p>
+        <p v-if="disclose" id="disclosure">{{ t('cloud.disclosure') }}</p>
+        <p v-else>{{ t('gift.intro') }}</p>
       </div>
       <button
         ref="openButton"
         type="button"
         class="gift-envelope"
         :aria-label="t('gift.open')"
-        :disabled="opening"
+        :aria-describedby="disclose ? 'disclosure' : undefined"
+        :disabled="opening || checking"
         @click="emit('open')"
       >
         <span v-if="box" class="box-stage" aria-hidden="true">
@@ -74,7 +78,8 @@ watch(
           /></span>
         </span>
         <span v-if="!opening" class="editor-button gift-open-button">
-          {{ t('gift.open') }}<ArrowRight :size="16" aria-hidden="true" />
+          {{ t(checking ? 'cloud.loading' : 'gift.open')
+          }}<ArrowRight :size="16" aria-hidden="true" />
         </span>
       </button>
       <div v-if="opening" class="gift-buttons">
@@ -91,6 +96,27 @@ watch(
   </section>
 </template>
 <style scoped>
+#disclosure {
+  line-height: 1.55;
+  max-width: 32em;
+  margin: 12px auto 0;
+  text-wrap: balance;
+}
+.shared-gate {
+  overflow: auto;
+  grid-template-rows: auto minmax(min-content, 1fr);
+}
+@media (max-height: 470px) and (min-width: 540px) {
+  .shared-gate .gift-content {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 40%);
+    max-width: 720px;
+    justify-self: center;
+  }
+  .shared-gate .gift-envelope {
+    width: 155px;
+    gap: 10px;
+  }
+}
 .box-gate {
   background: radial-gradient(
     ellipse at 50% 62%,

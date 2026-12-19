@@ -25,7 +25,7 @@ await once(probe, 'listening')
 probe.close()
 await once(probe, 'close')
 
-const root = resolve('artifacts/phase-05c')
+const root = resolve('artifacts/phase-05-1')
 mkdirSync(root, { recursive: true })
 const out = join(root, new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(out)
@@ -46,7 +46,7 @@ writeFileSync(
     2,
   ),
 )
-const data = mkdtempSync(join(tmpdir(), 'ww05c-'))
+const data = mkdtempSync(join(tmpdir(), 'ww051-'))
 const pw = randomBytes(24).toString('hex')
 const url = new URL('postgresql://127.0.0.1:56494/postgres')
 url.username = 'tester'
@@ -125,8 +125,10 @@ try {
     process.env.WW_TEST_DATABASE = url.href
     process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR
     await import('./verify-publish')
-  } else if (suite === 'share') await import('./verify-share')
-  else if (suite === 'files') await import('./verify-files')
+  } else if (suite === 'share') {
+    process.env.WW_TEST_DATABASE = url.href
+    await import('./verify-share')
+  } else if (suite === 'files') await import('./verify-files')
   else if (suite === 'media') {
     process.env.WW_TEST_DATABASE = url.href
     process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR

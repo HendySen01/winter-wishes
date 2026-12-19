@@ -1,10 +1,56 @@
 export default {
   cloud: {
+    receiptConflict:
+      'This request was already published with different settings. Check Manage links before publishing again.',
+    immediate: 'Immediate access',
+    options: 'Share settings',
+    optional: 'Optional',
+    setPassword: 'Optional password · 8–128 characters',
+    changePassword: 'New password · leave blank to keep it',
+    removePassword: 'Remove password',
+    shortPassword: 'Use 8–128 characters, including a non-space character.',
+    accessNote:
+      'Passwords control access. Gifts have no end-to-end encryption. Send the password separately.',
+    zone: 'Local time · {zone}. The server checks access.',
+    opens: 'Opens',
+    ends: 'Expires',
+    nowDefault: 'Blank for immediate access',
+    foreverDefault: 'Blank for no expiry',
+    forever: 'No expiry',
+    changeNote:
+      'Saving invalidates previous grants. Approved reads in progress and downloaded copies cannot be recalled.',
+    badDates:
+      'Check the times. Expiry must follow both opening and the current time. Expired links cannot be restored.',
+    updated: 'Share settings updated.',
+    policyConflict:
+      'Settings changed. Cancel and refresh the list before retrying.',
+    publishConflict:
+      'The draft changed. Nothing was published. Reopen the latest version and review it before publishing.',
+    reopen: 'Reopen latest version',
+    lostLink:
+      'This page no longer has the access key. Please reopen the original link you received.',
+    linkExpired: 'This link has expired',
+    qr: 'QR code',
+    qrHint:
+      'Scan to open the original link. This code contains the access key. Share it only with people you trust.',
+    download: 'Download QR code',
+    protected: 'Password protected',
+    noPassword: 'No password',
+    firstOpen: 'First opened',
+    unopened: 'No opens recorded',
+    disclosure:
+      'When you open this gift, the creator can see that it was opened and the time it was first opened.',
+    locked: 'Enter the password from the creator.',
+    accessPassword: 'Gift password',
+    unlock: 'Unlock',
+    wrongPassword: 'Incorrect password. Try again.',
+    waiting: 'A little longer until your gift arrives',
+    reauthorize: 'Access changed or timed out. Please verify again.',
     unlink: 'Unlink private audio',
     uploaded: 'Uploaded. Save changes to restore on another device.',
     publish: 'Publish gift',
     confirmPublish:
-      'Anyone with the link can view this gift, including photos and music. Each publication gets its own link and survives draft edits or deletion. Publish now?',
+      'People with the link and any required password can access photos and music during the allowed period. Draft edits or deletion will not change this copy. Publish now?',
     published: 'Published gifts',
     revoke: 'Revoke link',
     confirmRevoke: 'Block future access? Downloaded copies cannot be recalled.',

@@ -7,12 +7,21 @@ export async function ownedTransaction<T>(
   owner: string,
   run: (db: PoolClient) => Promise<T>,
 ) {
-  const db = await pool.connect()
-  try {
-    await db.query('BEGIN')
+  return transaction(pool, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 503))', [
       owner,
     ])
+    return run(db)
+  })
+}
+
+export async function transaction<T>(
+  pool: Pool,
+  run: (db: PoolClient) => Promise<T>,
+) {
+  const db = await pool.connect()
+  try {
+    await db.query('BEGIN')
     const result = await run(db)
     await db.query('COMMIT')
     return result

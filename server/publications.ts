@@ -3,14 +3,28 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { validDraft } from './contracts'
-import { ownedTransaction } from './transaction'
-import { readMedia } from './media'
+import { ownedTransaction, transaction } from './transaction'
+import {
+  authorize,
+  fail,
+  protect,
+  matches,
+  policy,
+  releaseMedia,
+} from './sharePolicy'
+import { prepareMedia } from './media'
 import { normalizeDraft, type WishDraft } from '../src/draft/model'
 import { hasLocalMedia, type GiftSnapshot } from '../src/draft/cloud'
 
 const id = z.uuidv4().toLowerCase()
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('list') }),
+  z.strictObject({
+    action: z.literal('policy'),
+    id,
+    version: z.int().positive(),
+    policy,
+  }),
   z.strictObject({ action: z.literal('link'), id }),
   z.strictObject({ action: z.literal('revoke'), id }),
   z.strictObject({
@@ -18,17 +32,18 @@ const command = z.discriminatedUnion('action', [
     id,
     revision: z.int().positive(),
     requestId: id,
+    policy: policy.optional(),
   }),
 ])
-const fail = (error = 'missing', status = 404) =>
-  Response.json({ error }, { status })
 const token = (id: string) =>
   createHmac('sha256', process.env.BETTER_AUTH_SECRET!)
     .update('winter-wishes/share/v1/' + id)
     .digest('base64url')
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-const fields =
-  'id,name,revision,published_at AS "publishedAt",revoked_at AS "revokedAt"'
+const summary = `SELECT id,name,revision,published_at AS "publishedAt",revoked_at AS "revokedAt",
+ version,opens_at AS "opensAt", expires_at AS "expiresAt",opened_at AS "openedAt",
+ password_hash IS NOT NULL AS protected,coalesce(expires_at<=clock_timestamp(),false) AS expired
+ FROM wish_publication JOIN wish_share_policy USING(owner_id,id) WHERE owner_id=$1`
 function snapshot(
   snapshotId: string,
   sourceRevision: number,
@@ -64,14 +79,7 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
   const cmd = parsed.data
   if (cmd.action === 'list')
     return Response.json(
-      (
-        await pool.query(
-          'SELECT ' +
-            fields +
-            ' FROM wish_publication WHERE owner_id=$1 ORDER BY published_at DESC',
-          [owner],
-        )
-      ).rows,
+      (await pool.query(summary + ' ORDER BY published_at DESC', [owner])).rows,
     )
   const args = [owner, cmd.id]
   return ownedTransaction(pool, owner, async (db) => {
@@ -79,7 +87,7 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
       const {
         rows: [row],
       } = await db.query(
-        'SELECT digest FROM wish_publication WHERE owner_id=$1 AND id=$2 AND revoked_at IS NULL',
+        'SELECT digest FROM wish_publication JOIN wish_share_policy USING(owner_id,id) WHERE owner_id=$1 AND id=$2 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp())',
         args,
       )
       if (!row) return fail()
@@ -94,26 +102,64 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
         args,
       )
       if (!found.rowCount) return fail()
-      await db.query(
-        `WITH released AS (DELETE FROM wish_publication_media WHERE owner_id=$1 AND publication_id=$2 RETURNING media_id)
- UPDATE wish_media SET touched_at=clock_timestamp() WHERE owner_id=$1 AND id IN (SELECT media_id FROM released)`,
+      await releaseMedia(db, owner, cmd.id)
+      return Response.json({ revoked: true })
+    }
+    const { opensAt, expiresAt, password } = cmd.policy ?? {
+      opensAt: null,
+      expiresAt: null,
+      password: null,
+    }
+    if (opensAt && expiresAt && opensAt >= expiresAt)
+      return fail('badDates', 400)
+    if (cmd.action === 'policy') {
+      const {
+        rows: [row],
+      } = await db.query(
+        `SELECT version FROM wish_publication JOIN wish_share_policy s USING(owner_id,id)
+        WHERE owner_id=$1 AND id=$2 AND revoked_at IS NULL FOR UPDATE OF s`,
         args,
       )
-      return Response.json({ revoked: true })
+      if (!row) return fail()
+      if (row.version !== cmd.version) return fail('policyConflict', 409)
+      const updated = await db.query(
+        `UPDATE wish_share_policy SET opens_at=$3,expires_at=$4,
+        password_hash=CASE WHEN $5 THEN $6 ELSE password_hash END,
+        failures=0,window_start=NULL,version=version+1
+        WHERE owner_id=$1 AND id=$2 AND (expires_at IS NULL OR expires_at>clock_timestamp())
+        AND ($4::timestamptz IS NULL OR $4>clock_timestamp())`,
+        [
+          ...args,
+          opensAt,
+          expiresAt,
+          password !== undefined,
+          await protect(password),
+        ],
+      )
+      if (!updated.rowCount) return fail('badDates', 400)
+      return Response.json({ updated: true })
     }
     const {
       rows: [prior],
     } = await db.query(
-      'SELECT ' +
-        fields +
-        ',source_id FROM wish_publication WHERE owner_id=$1 AND request_id=$2',
+      'SELECT id,source_id,revision,version,opens_at,expires_at,password_hash FROM wish_publication JOIN wish_share_policy USING(owner_id,id) WHERE owner_id=$1 AND request_id=$2',
       [owner, cmd.requestId],
     )
+    const receipt = async (id: string) =>
+      Response.json(
+        (await db.query(summary + ' AND id=$2', [owner, id])).rows[0],
+      )
     if (prior) {
-      const { source_id, ...receipt } = prior
-      return source_id === cmd.id && prior.revision === cmd.revision
-        ? Response.json(receipt)
-        : fail('conflict', 409)
+      if (
+        prior.source_id !== cmd.id ||
+        prior.revision !== cmd.revision ||
+        prior.version !== 1 ||
+        (prior.opens_at?.toISOString() ?? null) !== opensAt ||
+        (prior.expires_at?.toISOString() ?? null) !== expiresAt ||
+        !(await matches(password, prior.password_hash))
+      )
+        return fail('receiptConflict', 409)
+      return receipt(prior.id)
     }
     const {
       rows: [gift],
@@ -145,9 +191,19 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
       rows.some((r) => refs.get(r.id) !== r.kind)
     )
       return fail('mediaMissing', 422)
-    const result = await db.query(
+    const passwordHash = await protect(password)
+    if (
+      expiresAt &&
+      !(
+        await db.query('SELECT 1 WHERE $1::timestamptz>clock_timestamp()', [
+          expiresAt,
+        ])
+      ).rowCount
+    )
+      return fail('badDates', 400)
+    await db.query(
       `INSERT INTO wish_publication(owner_id,source_id,id,request_id,revision,name,snapshot,digest)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ` + fields,
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
       [
         ...args,
         frozen.snapshotId,
@@ -162,30 +218,52 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
       'INSERT INTO wish_publication_media(owner_id,publication_id,media_id) SELECT $1,$2,unnest($3::uuid[])',
       [owner, frozen.snapshotId, [...refs.keys()]],
     )
-    return Response.json(result.rows[0])
+    await db.query(
+      'INSERT INTO wish_share_policy(owner_id,id,opens_at,expires_at,password_hash) VALUES($1,$2,$3,$4,$5)',
+      [owner, frozen.snapshotId, opensAt, expiresAt, passwordHash],
+    )
+    return receipt(frozen.snapshotId)
   })
 }
 
-export async function visit(pool: Pool, request: Request, media: boolean) {
+export async function visit(
+  pool: Pool,
+  request: Request,
+  op: 'visit' | 'sharedMedia' | 'openGift',
+  input: unknown,
+) {
   const credential = request.headers
     .get('authorization')
     ?.match(/^Bearer ([\w-]{43})$/)?.[1]
   if (!credential) return fail()
   const digest = hash(credential)
-  if (media) return readMedia(pool, { digest }, request)
-  const {
-    rows: [row],
-  } = await pool.query(
-    'SELECT id,revision,snapshot FROM wish_publication WHERE digest=$1 AND revoked_at IS NULL',
-    [digest],
-  )
-  if (!row) return fail()
-  const draft = normalizeDraft(row.snapshot.content)
-  if (
-    !validDraft(draft) ||
-    hasLocalMedia(draft) ||
-    !isDeepStrictEqual(row.snapshot, snapshot(row.id, row.revision, draft))
-  )
-    return fail('unsupported', 410)
-  return Response.json(row.snapshot)
+  const result = await transaction(pool, async (db) => {
+    const permission = await authorize(
+      db,
+      digest,
+      op,
+      request.headers.get('x-wishes-grant'),
+      input,
+    )
+    if (permission instanceof Response) return permission
+    if (op === 'sharedMedia')
+      return prepareMedia(db, permission.args[0], request, permission.args[1])
+    const {
+      rows: [row],
+    } = await db.query(
+      'SELECT id,revision,snapshot FROM wish_publication WHERE owner_id=$1 AND id=$2',
+      permission.args,
+    )
+    const draft = normalizeDraft(row.snapshot.content)
+    if (
+      !validDraft(draft) ||
+      hasLocalMedia(draft) ||
+      !isDeepStrictEqual(row.snapshot, snapshot(row.id, row.revision, draft))
+    )
+      return fail('unsupported', 410)
+    return Response.json(row.snapshot, {
+      headers: { 'X-Wishes-Grant': permission.grant! },
+    })
+  })
+  return typeof result === 'function' ? result() : result
 }

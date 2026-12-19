@@ -125,7 +125,21 @@ try {
     (await upgrade.query('SELECT * FROM wish_gift_media')).rowCount,
     2,
   )
-  checks.push('004 kept populated draft and two references')
+  await upgrade.query(`INSERT INTO wish_publication(owner_id,request_id,source_id,revision,name,snapshot,digest)
+    SELECT owner_id,gen_random_uuid(),id,revision,name,draft,'legacy' FROM wish_gift`)
+  await upgrade.query(
+    readFileSync('server/migrations/005_share_policy.sql', 'utf8'),
+  )
+  assert.equal(
+    (
+      await upgrade.query(`SELECT 1 FROM wish_share_policy JOIN wish_publication USING(owner_id,id)
+    WHERE password_hash IS NULL AND opens_at IS NULL AND expires_at IS NULL AND digest='legacy'`)
+    ).rowCount,
+    1,
+  )
+  checks.push(
+    '004 and 005 kept populated draft, two references and unrestricted legacy publication',
+  )
 } finally {
   await upgrade.query('ROLLBACK')
   upgrade.release()
@@ -163,9 +177,168 @@ const [first, replay] = await Promise.all([
 assert.deepEqual(first, replay)
 assert.equal((await post({ action: 'list' })).length, 1)
 await post({ ...publish, revision: 4 }, 409)
+// Exercise combined access rules on the same two private resources.
+const iso = (ms: number) => new Date(Date.now() + ms).toISOString()
+const policy = {
+  password: randomUUID(),
+  opensAt: iso(2400),
+  expiresAt: iso(120000),
+}
+const command = { ...publish, requestId: randomUUID(), policy }
+await post(
+  { ...command, policy: { ...policy, expiresAt: policy.opensAt } },
+  400,
+)
+await post(
+  { ...command, policy: { ...policy, opensAt: null, expiresAt: iso(-100) } },
+  400,
+)
+const locked = await post(command)
+assert.deepEqual(await post(command), locked)
+await post({ ...command, policy: { ...policy, password: randomUUID() } }, 409)
+assert.ok(locked.protected && !JSON.stringify(locked).includes(policy.password))
+const row = async () =>
+  (await post({ action: 'list' })).find(
+    (r: { id: string }) => r.id === locked.id,
+  )
+const guest = await grant(locked.id)
+const unlock = { password: policy.password }
+const wait = await (await send(guest, 'visit', 425, unlock)).json()
+assert.deepEqual(Object.keys(wait).sort(), ['error', 'opensAt', 'serverTime'])
+await send({ ...guest, ...part(track) }, 'sharedMedia', 425, {})
+await send(guest, 'openGift', 425, {})
+await pool.query(
+  'SELECT pg_sleep(greatest(0,extract(epoch FROM ($1::timestamptz-clock_timestamp()))))',
+  [policy.opensAt],
+)
+await send(guest, 'visit', 401, {})
+await send({ ...guest, ...part(key) }, 'sharedMedia', 401, {})
+await send(guest, 'openGift', 401, {})
+const attempts = await Promise.all(
+  Array.from({ length: 7 }, () =>
+    send(guest, 'visit', [401, 429], { password: randomUUID() }),
+  ),
+)
+assert.equal(attempts.filter((r) => r.status === 429).length, 2)
+await send(guest, 'visit', 429, unlock)
+await pool.query(
+  "UPDATE wish_share_policy SET window_start=now()-interval '61 seconds' WHERE id=$1",
+  [locked.id],
+)
+const access = async (password: string) => {
+  const response = await send(guest, 'visit', 200, { password })
+  assert.equal((await response.json()).content.card.message, 'First')
+  return { ...guest, 'x-wishes-grant': response.headers.get('x-wishes-grant')! }
+}
+const ticket = await access(policy.password)
+await send({ ...ticket, ...part(key) }, 'sharedMedia', 200, {})
+assert.equal((await row()).openedAt, null)
+await Promise.all(
+  Array.from({ length: 8 }, () => send(ticket, 'openGift', 200, {})),
+)
+const opened = (await row()).openedAt
+assert.ok(opened)
+await send(ticket, 'openGift', 200, {})
+assert.equal((await row()).openedAt, opened)
+const change = {
+  action: 'policy',
+  id: locked.id,
+  version: 1,
+  policy: { ...policy, password: randomUUID() },
+}
+await post(change, 404, b)
+await post(change)
+await post(change, 409)
+await send(ticket, 'openGift', 401, {})
+await send({ ...ticket, ...part(track) }, 'sharedMedia', 401, {})
+await send(guest, 'visit', 401, unlock)
+const latest = await access(change.policy.password)
+await send({ ...latest, ...part(track) }, 'sharedMedia', 200, {})
+assert.equal((await row()).openedAt, opened)
+const expiring = await post({
+  ...command,
+  requestId: randomUUID(),
+  policy: { ...policy, expiresAt: iso(2000) },
+})
+const expGuest = await grant(expiring.id)
+const expResponse = await send(expGuest, 'visit', 200, unlock)
+const expTicket = {
+  ...expGuest,
+  'x-wishes-grant': expResponse.headers.get('x-wishes-grant')!,
+}
+await send({ ...expTicket, ...part(key) }, 'sharedMedia', 200, {})
+await send(
+  { ...latest, ...part(key), 'x-wishes-grant': expTicket['x-wishes-grant'] },
+  'sharedMedia',
+  401,
+  {},
+)
+await pool.query(
+  'SELECT pg_sleep(greatest(0,extract(epoch FROM ($1::timestamptz-clock_timestamp()))))',
+  [expiring.expiresAt],
+)
+await send(expGuest, 'visit', 410, unlock)
+await send(expTicket, 'openGift', 410, {})
+await send({ ...expTicket, ...part(key) }, 'sharedMedia', 410, {})
+await post({ action: 'link', id: expiring.id }, 404)
+await age()
+await Promise.all([
+  collect(pool),
+  post({ ...change, id: expiring.id }, 400),
+  collect(pool),
+])
+assert.equal(
+  (
+    await pool.query(
+      'SELECT 1 FROM wish_publication_media WHERE publication_id=$1',
+      [expiring.id],
+    )
+  ).rowCount,
+  0,
+)
+await send({ ...latest, ...part(key) }, 'sharedMedia', 200, {})
+await post({ action: 'revoke', id: locked.id })
+await send(latest, 'openGift', 404, {})
+await send({ ...latest, ...part(track) }, 'sharedMedia', 404, {})
+checks.push(
+  'Combined real clock boundaries, 5/7 attempts, reset, 8 concurrent opens, rotation, cross-grant, expiry/cleanup race and revocation passed',
+)
 const extra = await post({ ...publish, requestId: randomUUID() })
 assert.notEqual(extra.id, first.id)
+const settings = {
+  action: 'policy',
+  id: extra.id,
+  version: 1,
+  policy: { opensAt: null, expiresAt: null, password: randomUUID() },
+}
+const extraGuest = await grant(extra.id)
+await post(settings)
+await send(extraGuest, 'visit', 401, {})
+await post({
+  ...settings,
+  version: 2,
+  policy: { opensAt: null, expiresAt: null },
+})
+await send(extraGuest, 'visit', 401, {})
+const keep = await send(extraGuest, 'visit', 200, {
+  password: settings.policy.password,
+})
+await post({
+  ...settings,
+  version: 3,
+  policy: { opensAt: null, expiresAt: null, password: null },
+})
+await send(
+  { ...extraGuest, 'x-wishes-grant': keep.headers.get('x-wishes-grant')! },
+  'openGift',
+  401,
+  {},
+)
+await send(extraGuest, 'visit', 200, {})
 await post({ action: 'revoke', id: extra.id })
+checks.push(
+  'Added password, kept hash on omitted password, explicit removal invalidated grant',
+)
 const h = await grant(first.id)
 const before = await (await send(h, 'visit', 200, {})).json()
 assert.deepEqual(Object.keys(before).sort(), [
@@ -281,6 +454,53 @@ for (const action of ['save', 'delete']) {
     assert.equal(await collect(pool), 1)
   }
 }
+const finalKey = await reserve('photo', photo.length)
+await send({ ...a, ...part(finalKey) }, 'part', 200, photo)
+const finalDraft = defaultDraft()
+finalDraft.card = draft.card
+finalDraft.memories.items = [
+  {
+    ...finalDraft.memories.items[0],
+    id: finalKey,
+    asset: { kind: 'stored', key: finalKey },
+  },
+]
+const finalId = randomUUID()
+await send(a, 'gifts', 200, {
+  action: 'create',
+  id: finalId,
+  draft: finalDraft,
+  name: 'Expiry',
+})
+const last = await post({
+  action: 'publish',
+  id: finalId,
+  requestId: randomUUID(),
+  revision: 1,
+  policy: { opensAt: null, expiresAt: iso(60000) },
+})
+await send(a, 'gifts', 200, { action: 'delete', id: finalId, revision: 1 })
+await age()
+assert.equal(await collect(pool), 0)
+await pool.query(
+  'UPDATE wish_share_policy SET expires_at=clock_timestamp() WHERE id=$1',
+  [last.id],
+)
+assert.equal(await collect(pool), 0)
+assert.equal(
+  (
+    await pool.query(
+      "SELECT 1 FROM wish_media WHERE id=$1 AND state='ready' AND touched_at>now()-interval '1 minute'",
+      [finalKey],
+    )
+  ).rowCount,
+  1,
+)
+await age()
+assert.equal(await collect(pool), 1)
+checks.push(
+  'Last expired reference survived collection grace period and then released its photo',
+)
 await pool.end()
 writeFileSync(
   join(out, 'publish.json'),

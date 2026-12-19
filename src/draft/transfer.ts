@@ -7,7 +7,11 @@ export interface LocalMedia {
   key: string
   url: string
 }
-export function transfer(creator: Creator | string, signal: AbortSignal) {
+export function transfer(
+  creator: Creator | string,
+  signal: AbortSignal,
+  grant?: string,
+) {
   async function send(
     op: string,
     body?: string | Blob,
@@ -32,7 +36,10 @@ export function transfer(creator: Creator | string, signal: AbortSignal) {
           credentials: guest ? 'omit' : 'same-origin',
           headers: {
             ...(guest
-              ? { authorization: 'Bearer ' + creator }
+              ? {
+                  authorization: 'Bearer ' + creator,
+                  ...(grant ? { 'x-wishes-grant': grant } : {}),
+                }
               : {
                   'x-wishes-session': creator.sessionId,
                   'x-wishes-user': creator.id,

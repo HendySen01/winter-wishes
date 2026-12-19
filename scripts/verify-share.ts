@@ -2,12 +2,19 @@ import { chromium, type Page } from 'playwright-core'
 import { randomUUID } from 'node:crypto'
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import jsQR from 'jsqr'
+import sharp from 'sharp'
+import { Pool } from 'pg'
+import { localTime } from '../src/draft/share'
 import assert from 'node:assert/strict'
 
 const origin = 'http://127.0.0.1:4185'
 const out = process.env.EVIDENCE!
 if (!out || process.env.BETTER_AUTH_URL !== origin)
   throw Error('Isolated preview only')
+const dbUrl = new URL(process.env.WW_TEST_DATABASE!)
+if (dbUrl.host !== '127.0.0.1:56494') throw Error('Isolated cluster only')
+const db = new Pool({ connectionString: dbUrl.href })
 const chrome = await chromium.launch({
   executablePath:
     process.env.CHROME_PATH ??
@@ -211,6 +218,7 @@ try {
         url.split('=')[1],
       ),
     )
+    await q.waitForSelector('#disclosure')
     await q.click('.gift-envelope')
     await q.waitForSelector('.gift-gate', { state: 'detached' })
     await btn(q, 'Photo album').waitFor()
@@ -244,6 +252,7 @@ try {
   await visit(first)
   await btn(q, 'Pause music').waitFor()
   await q.waitForSelector('body[data-playing=yes][data-rms="12000"]')
+  await btn(q, 'Photo album').click({ trial: true })
   await shot(q, 'crystal')
   await btn(q, 'Photo album').click()
   await q.waitForSelector('.photo-viewer')
@@ -273,9 +282,9 @@ try {
   await q.waitForSelector('.scene-export[open] img')
   const download = q.waitForEvent('download')
   await q.click('.scene-export a')
-  const target = join(out, 'private-test.png')
-  await (await download).saveAs(target)
-  assert.equal(readFileSync(target).toString('ascii', 1, 4), 'PNG')
+  const capture = join(out, 'private-test.png')
+  await (await download).saveAs(capture)
+  assert.equal(readFileSync(capture).toString('ascii', 1, 4), 'PNG')
 
   pass(
     'Anonymous Crystal, WAV playing event, 12kHz decode, 20-photo album, letter, magic, scatter, gather and PNG',
@@ -321,6 +330,152 @@ try {
   pass(
     'Clipboard unavailable: selected first publication from three, manual link matched, refresh cleared it',
   )
+  await btn(p, 'Close').click()
+  await p.setViewportSize({ width: 1440, height: 900 })
+  await library(p)
+  await db.query('UPDATE wish_gift SET revision=revision+1')
+  await btn(p, 'Publish gift').click()
+  await p.getByText(/The draft changed/).waitFor()
+  await shot(p, 'conflict')
+  assert.equal((await db.query('SELECT * FROM wish_publication')).rowCount, 3)
+  await btn(p, 'Reopen latest version').click()
+  await p.waitForSelector('.library', { state: 'hidden' })
+  await library(p)
+  await p.click('.share-options summary')
+  const secret = randomUUID()
+  await p.fill('[name=share-password]', secret)
+  await p.fill(
+    '[name=opensAt]',
+    localTime(new Date(Date.now() + 120000).toISOString()),
+  )
+  await p.fill(
+    '[name=expiresAt]',
+    localTime(new Date(Date.now() + 300000).toISOString()),
+  )
+  await shot(p, 'settings')
+  await btn(p, 'Publish gift').click()
+  await p.waitForSelector('.shares article')
+  await idle(p)
+  const latest = p.locator('.shares article').first()
+  await latest.getByText(/Password protected/).waitFor()
+  await latest.getByText(/No opens recorded/).waitFor()
+  await btn(p, 'Copy link').first().click()
+  await idle(p)
+  const original = await p.inputValue('.shares input')
+  await btn(p, 'QR code').first().click()
+  await p.waitForSelector('figure img')
+  const qrDownload = p.waitForEvent('download')
+  await p.click('figure a')
+  const png = await (await qrDownload).path()
+  const pixels = await sharp(png)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const decoded = jsQR(
+    new Uint8ClampedArray(pixels.data),
+    pixels.info.width,
+    pixels.info.height,
+  )
+  assert.ok(decoded && decoded.data === original)
+  const scanned = decoded.data
+  const browserPreview = await p.locator('figure img').screenshot()
+  const preview = await sharp(browserPreview)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  assert.ok(
+    jsQR(
+      new Uint8ClampedArray(preview.data),
+      preview.info.width,
+      preview.info.height,
+    )?.data === original,
+  )
+  pass(
+    'Stale publish blocked with reopen action, combined policy published. Local QR preview and PNG download decoded to exact private link (no QR retained).',
+  )
+  const target = (
+    await db.query(
+      'SELECT id FROM wish_publication ORDER BY published_at DESC LIMIT 1',
+    )
+  ).rows[0].id
+  const opened = async () =>
+    (
+      await db.query('SELECT opened_at FROM wish_share_policy WHERE id=$1', [
+        target,
+      ])
+    ).rows[0].opened_at
+  await db.query(
+    "UPDATE wish_share_policy SET opens_at=clock_timestamp()+interval '6 seconds' WHERE id=$1",
+    [target],
+  )
+  await q.clock.setFixedTime(new Date(Date.now() + 86400000 * 365))
+  await q.goto('about:blank')
+  await q.goto(scanned)
+  await q.waitForSelector('.countdown')
+  await shot(q, 'waiting-320')
+  assert.equal(await q.locator('.gift-gate').count(), 0)
+  const enter = async (s: string) => {
+    await q.fill('.shared-status input', s)
+    await btn(q, 'Unlock').click()
+  }
+  await enter(randomUUID())
+  await q.getByText(/Incorrect password/).waitFor()
+  await shot(q, 'locked-320')
+  await enter(secret)
+  await q.waitForSelector('.shared-status', { state: 'hidden' })
+  await q.waitForSelector('#disclosure')
+  await shot(q, 'disclosure-320')
+  await q.setViewportSize({ width: 740, height: 320 })
+  await shot(q, 'disclosure-landscape')
+  await q.setViewportSize({ width: 320, height: 568 })
+  assert.equal(await opened(), null)
+  await q.reload()
+  await q.getByText(/reopen the original link/).waitFor()
+  await shot(q, 'reload')
+  await q.goto(scanned)
+  await enter(secret)
+  await q.waitForSelector('.shared-status', { state: 'hidden' })
+  await q.click('.gift-envelope')
+  await btn(q, 'Photo album').waitFor()
+  const stamp = await opened()
+  assert.ok(stamp)
+  await btn(p, 'Refresh').click()
+  await latest.getByText(/First opened/).waitFor()
+  await shot(p, 'opened')
+  pass(
+    'Edge opened decoded QR at 320px with device clock one year ahead. Countdown, password retry, no open on visit, clean reload hint, acknowledged open and creator status passed.',
+  )
+  await q.goto('about:blank')
+  await q.goto(scanned)
+  await enter(secret)
+  await q.waitForSelector('.shared-status', { state: 'hidden' })
+  await btn(p, 'Share settings').first().click()
+  const next = randomUUID()
+  await p.setViewportSize({ width: 320, height: 568 })
+  await shot(p, 'edit-320')
+  await p.fill('[name=share-password]', next)
+  await btn(p, 'Save changes').click()
+  await p.getByText(/Share settings updated/).waitFor()
+  await q.click('.gift-envelope')
+  await q.getByText(/Access changed/).waitFor()
+  await btn(q, 'Try again').click()
+  await enter(next)
+  await q.waitForSelector('.shared-status', { state: 'hidden' })
+  await q.click('.gift-envelope')
+  await btn(q, 'Photo album').waitFor()
+  assert.deepEqual(await opened(), stamp)
+  await db.query(
+    'UPDATE wish_share_policy SET expires_at=clock_timestamp() WHERE id=$1',
+    [target],
+  )
+  await q.goto('about:blank')
+  await q.goto(scanned)
+  await q.getByText(/link has expired/).waitFor()
+  await shot(q, 'expired')
+  pass(
+    'Password rotation while sealed rejected previous grant. New password worked, repeat kept first time, server expiry blocked reentry.',
+  )
+  await p.setViewportSize({ width: 1440, height: 900 })
   await q.setViewportSize({ width: 740, height: 320 })
   await q.route('**/assets/winterScene*.js', (r) => r.abort())
   await visit(first)
@@ -341,6 +496,7 @@ try {
     '320 management, short landscape illustration and album, revoked link blocked, no guest cookies, external requests or page errors',
   )
 } finally {
+  await db.end()
   await chrome.close()
   await edge.close()
 }

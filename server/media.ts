@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import { fileMegabytes } from '../src/memories/model'
 import { audioSizeMiB } from '../src/music/resources'
@@ -139,25 +139,37 @@ export async function uploadPart(
   })
 }
 
-export async function readMedia(
-  pool: Pool,
-  owner: string | { digest: string },
+export async function readMedia(pool: Pool, owner: string, request: Request) {
+  const result = await prepareMedia(pool, owner, request)
+  return typeof result === 'function' ? result() : result
+}
+
+export async function prepareMedia(
+  pool: Pool | PoolClient,
+  owner: string,
   request: Request,
+  publication?: string,
 ) {
   const key = request.headers.get('x-media-id')
   if (!id.safeParse(key).success) return invalid()
   const {
     rows: [item],
   } = await pool.query(
-    typeof owner === 'string'
+    !publication
       ? "SELECT id,mime,kind,bytes FROM wish_media WHERE owner_id=$1 AND id=$2 AND state='ready'"
       : `SELECT m.id,m.mime,m.kind,m.bytes FROM wish_publication p
     JOIN wish_publication_media r ON (p.owner_id,p.id)=(r.owner_id,r.publication_id)
     JOIN wish_media m ON (m.owner_id,m.id)=(r.owner_id,r.media_id)
-    WHERE p.digest=$1 AND m.id=$2 AND p.revoked_at IS NULL AND m.state='ready'`,
-    [typeof owner === 'string' ? owner : owner.digest, key],
+    WHERE p.owner_id=$1 AND m.id=$2 AND p.id=$3 AND p.revoked_at IS NULL AND m.state='ready'`,
+    publication ? [owner, key, publication] : [owner, key],
   )
   if (!item) return missing()
+  return () => streamMedia(item, request)
+}
+async function streamMedia(
+  item: { id: string; kind: string; mime: string; bytes: number },
+  request: Request,
+) {
   const store = storage()
   const photo = item.kind === 'photo' ? await store.read(item.id) : undefined
   const size = photo?.length ?? Number(item.bytes)

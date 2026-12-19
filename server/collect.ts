@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { releaseMedia } from './sharePolicy'
 import { storage } from './storage'
 import { ownedTransaction } from './transaction'
 import { partSize } from '../src/draft/media'
@@ -7,6 +8,18 @@ const unused = `touched_at<now()-interval '24 hours' AND NOT EXISTS
  (SELECT FROM wish_gift_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id) AND NOT EXISTS (SELECT FROM wish_publication_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id)`
 export async function collect(pool: Pool) {
   const store = storage()
+  const expired = await pool.query(`SELECT owner_id,id FROM wish_share_policy s
+    WHERE expires_at<=now() AND EXISTS (SELECT FROM wish_publication_media r
+    WHERE (r.owner_id,r.publication_id)=(s.owner_id,s.id)) ORDER BY expires_at LIMIT 100`)
+  for (const { owner_id: owner, id } of expired.rows) {
+    await ownedTransaction(pool, owner, async (db) => {
+      const due = await db.query(
+        'SELECT 1 FROM wish_share_policy WHERE owner_id=$1 AND id=$2 AND expires_at<=clock_timestamp() FOR UPDATE',
+        [owner, id],
+      )
+      if (due.rowCount) await releaseMedia(db, owner, id)
+    })
+  }
   const { rows } = await pool.query(
     `SELECT owner_id,id FROM wish_media m WHERE (staged AND state<>'pending') OR (${unused}) ORDER BY touched_at LIMIT 100`,
   )

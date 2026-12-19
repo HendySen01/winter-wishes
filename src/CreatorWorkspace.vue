@@ -2,6 +2,8 @@
 import { nextTick, computed, onUnmounted, ref, shallowRef } from 'vue'
 import { Cloud, X, Gift, Copy, Pencil, Trash2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import ShareOptions from './components/ShareOptions.vue'
+import { zone, type Publication } from './draft/share'
 import App from './App.vue'
 import { defaultDraft, type WishDraft } from './draft/model'
 import {
@@ -107,12 +109,33 @@ function upload() {
   })
 }
 const uploaded = ref(false)
-interface Publication {
-  id: string
-  name: string
-  revision: number
-  publishedAt: string
-  revokedAt: string | null
+const options = ref<InstanceType<typeof ShareOptions>>()
+const editing = shallowRef<Publication>()
+const qr = ref('')
+function clearFeedback() {
+  manual.value = notice.value = qr.value = ''
+}
+function editPolicy(row?: Publication) {
+  clearFeedback()
+  error.value = ''
+  editing.value = row
+  void nextTick(() => dialog.value?.scrollTo(0, 0))
+}
+function updatePolicy() {
+  const row = editing.value!
+  void run(async () => {
+    const policy = options.value!.settings()
+    if (!window.confirm(t('cloud.changeNote'))) return
+    await publication({
+      action: 'policy',
+      id: row.id,
+      version: row.version,
+      policy,
+    })
+    editing.value = undefined
+    shares.value = await publication<Publication[]>({ action: 'list' })
+    notice.value = 'updated'
+  })
 }
 const shares = shallowRef<Publication[]>([])
 const managing = ref(false)
@@ -122,11 +145,13 @@ const feedback = ref<HTMLElement>()
 let attempt: { id: string; revision: number; requestId: string } | undefined
 function closeLibrary() {
   password.value = ''
+  options.value?.clearPassword()
   leaveShares()
 }
 function leaveShares() {
+  editing.value = undefined
   managing.value = false
-  manual.value = notice.value = ''
+  clearFeedback()
   shares.value = []
 }
 async function publication<T>(body: unknown) {
@@ -137,21 +162,35 @@ async function publication<T>(body: unknown) {
 }
 function manage() {
   void run(async () => {
-    manual.value = notice.value = ''
+    clearFeedback()
     shares.value = await publication<Publication[]>({ action: 'list' })
     managing.value = true
   })
 }
 function publish() {
   const item = current.value
-  if (
-    !item ||
-    dirty.value ||
-    localMedia.value ||
-    !window.confirm(t('cloud.confirmPublish'))
-  )
-    return
+  if (!item || dirty.value || localMedia.value) return
   void run(async () => {
+    const policy = options.value!.settings()
+    const summary = [
+      t(policy.password ? 'cloud.protected' : 'cloud.noPassword'),
+      policy.opensAt
+        ? t('cloud.opens') +
+          ' ' +
+          new Date(policy.opensAt).toLocaleString(locale.value)
+        : t('cloud.immediate'),
+      policy.expiresAt
+        ? t('cloud.ends') +
+          ' ' +
+          new Date(policy.expiresAt).toLocaleString(locale.value)
+        : t('cloud.forever'),
+    ]
+    if (
+      !window.confirm(
+        summary.join(' · ') + ' (' + zone + ')\n\n' + t('cloud.confirmPublish'),
+      )
+    )
+      return
     if (attempt?.id !== item.id || attempt.revision !== item.revision)
       attempt = {
         id: item.id,
@@ -161,29 +200,51 @@ function publish() {
     const receipt = await publication<Publication>({
       action: 'publish',
       ...attempt,
+      policy,
+    }).catch((e) => {
+      if (e instanceof CloudError && e.message === 'receiptConflict')
+        attempt = undefined
+      if (e instanceof CloudError && e.message === 'conflict') {
+        attempt = undefined
+        throw new CloudError('publishConflict')
+      }
+      throw e
     })
     attempt = undefined
     shares.value = [receipt]
     managing.value = true
-    notice.value = receipt.revokedAt ? 'revoked' : 'ready'
+    notice.value = receipt.revokedAt
+      ? 'revoked'
+      : receipt.expired
+        ? 'linkExpired'
+        : 'ready'
     shares.value = await publication<Publication[]>({ action: 'list' })
   })
 }
-function copyLink(id: string) {
+function copyLink(id: string, showCode = false) {
   void run(async () => {
-    manual.value = notice.value = ''
+    clearFeedback()
     const { credential } = await publication<{ credential: string }>({
       action: 'link',
       id,
     })
     const link = location.origin + '/?shared#gift=' + credential
     const before = epoch
-    try {
-      await navigator.clipboard.writeText(link)
-      if (before === epoch) notice.value = 'copied'
-    } catch {
-      if (before === epoch) manual.value = link
-    }
+    if (showCode) {
+      const { toDataURL } = await import('qrcode')
+      const image = await toDataURL(link, {
+        margin: 4,
+        scale: 12,
+        errorCorrectionLevel: 'M',
+      })
+      if (before === epoch) qr.value = image
+    } else
+      try {
+        await navigator.clipboard.writeText(link)
+        if (before === epoch) notice.value = 'copied'
+      } catch {
+        if (before === epoch) manual.value = link
+      }
     await nextTick()
     if (before === epoch) feedback.value?.scrollIntoView({ block: 'nearest' })
   })
@@ -191,7 +252,7 @@ function copyLink(id: string) {
 function revoke(id: string) {
   if (!window.confirm(t('cloud.confirmRevoke'))) return
   void run(async () => {
-    manual.value = notice.value = ''
+    clearFeedback()
     await publication({ action: 'revoke', id })
     shares.value = shares.value.map((row) =>
       row.id === id ? { ...row, revokedAt: new Date().toISOString() } : row,
@@ -313,6 +374,7 @@ async function run(fn: () => Promise<void>) {
       error.value = 'forbidden'
     } else {
       error.value = reason
+      dialog.value?.scrollTo(0, 0)
       if (status.value === 'saving')
         status.value =
           reason === 'conflict' || reason === 'missing' ? 'conflict' : 'failed'
@@ -586,6 +648,13 @@ onUnmounted(() => {
       </button>
     </header>
     <p v-if="error" role="alert">{{ t('cloud.' + error) }}</p>
+    <button
+      v-if="error === 'publishConflict' && current"
+      :disabled="busy"
+      @click="open(current)"
+    >
+      {{ t('cloud.reopen') }}
+    </button>
     <div v-if="progress !== undefined" role="status">
       <progress :value="progress" max="1" /> {{ Math.floor(progress * 100) }}%
       <button v-if="uploading" @click="stopTransfer">
@@ -653,7 +722,19 @@ onUnmounted(() => {
       >
         {{ t('cloud.upload') }}
       </button>
-      <div v-if="managing" class="shares">
+      <form v-if="editing" @submit.prevent="updatePolicy">
+        <h3>{{ editing.name }} · {{ t('cloud.options') }}</h3>
+        <ShareOptions ref="options" :busy="busy" :row="editing" />
+        <div class="actions">
+          <button :disabled="busy" type="button" @click="editPolicy()">
+            {{ t('cloud.cancel') }}
+          </button>
+          <button class="primary" :disabled="busy">
+            {{ t('cloud.save') }}
+          </button>
+        </div>
+      </form>
+      <div v-else-if="managing" class="shares">
         <div class="actions">
           <button :disabled="busy" @click="leaveShares">
             ← {{ t('cloud.heading') }}</button
@@ -663,11 +744,19 @@ onUnmounted(() => {
         </div>
         <h3>
           {{ t('cloud.published') }} ·
-          {{ shares.filter((s) => !s.revokedAt).length }}
+          {{ shares.filter((s) => !s.revokedAt && !s.expired).length }}
         </h3>
         <p ref="feedback" role="status" v-if="notice">
           {{ t('cloud.' + notice) }}
         </p>
+        <figure v-if="qr" ref="feedback">
+          <img :src="qr" :alt="t('cloud.qr')" />
+          <figcaption>{{ t('cloud.qrHint') }}</figcaption>
+          <a :href="qr" download="winter-wishes.png">{{
+            t('cloud.download')
+          }}</a>
+          <button @click="qr = ''">{{ t('cloud.close') }}</button>
+        </figure>
         <label v-if="manual" ref="feedback"
           >{{ t('cloud.manual')
           }}<input
@@ -678,7 +767,7 @@ onUnmounted(() => {
         <article
           v-for="row in shares"
           :key="row.id"
-          :class="{ revoked: row.revokedAt }"
+          :class="{ revoked: row.revokedAt || row.expired }"
         >
           <div>
             {{ row.name
@@ -686,11 +775,40 @@ onUnmounted(() => {
               >v{{ row.revision }} ·
               {{ new Date(row.publishedAt).toLocaleString(locale) }}</small
             >
+            <small
+              >{{ t(row.protected ? 'cloud.protected' : 'cloud.noPassword') }} ·
+              {{ zone }}</small
+            >
+            <small v-if="row.opensAt"
+              >{{ t('cloud.opens') }}
+              {{ new Date(row.opensAt).toLocaleString(locale) }}</small
+            >
+            <small>{{
+              row.expiresAt
+                ? t('cloud.ends') +
+                  ' ' +
+                  new Date(row.expiresAt).toLocaleString(locale)
+                : t('cloud.forever')
+            }}</small>
+            <small class="opened">{{
+              row.openedAt
+                ? t('cloud.firstOpen') +
+                  ' ' +
+                  new Date(row.openedAt).toLocaleString(locale)
+                : t('cloud.unopened')
+            }}</small>
           </div>
           <small v-if="row.revokedAt">{{ t('cloud.revoked') }}</small>
+          <small v-else-if="row.expired">{{ t('cloud.linkExpired') }}</small>
           <div class="actions" v-else>
             <button class="primary" :disabled="busy" @click="copyLink(row.id)">
               {{ t('cloud.copy') }}
+            </button>
+            <button :disabled="busy" @click="copyLink(row.id, true)">
+              {{ t('cloud.qr') }}
+            </button>
+            <button :disabled="busy" @click="editPolicy(row)">
+              {{ t('cloud.options') }}
             </button>
             <button :disabled="busy" @click="revoke(row.id)">
               {{ t('cloud.revoke') }}
@@ -741,6 +859,16 @@ onUnmounted(() => {
           >
             {{ t('cloud.incomplete') }}
           </p>
+          <details
+            v-if="current && !dirty"
+            :key="current.id"
+            class="share-options"
+          >
+            <summary>
+              {{ t('cloud.options') }} · {{ t('cloud.optional') }}
+            </summary>
+            <ShareOptions ref="options" :busy="busy" />
+          </details>
           <p v-if="status === 'conflict'">{{ t('cloud.resolution') }}</p>
           <div class="actions">
             <button
@@ -836,6 +964,39 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.share-options {
+  margin: 0 0 12px;
+}
+.share-options summary {
+  color: #fbd4ac;
+  cursor: pointer;
+  padding: 10px 0;
+}
+.shares small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.shares .opened {
+  color: #ffe5d2;
+}
+figure {
+  margin: 14px 0;
+  text-align: center;
+}
+figure img {
+  width: min(100%, 260px);
+  border-radius: 10px;
+}
+figcaption {
+  margin: 8px auto;
+  line-height: 1.6;
+  color: #f3ceac;
+}
+figure a {
+  display: inline-block;
+  color: #ffdfbd;
+  padding: 12px;
+}
 .shares article:not(.revoked) {
   background: #ffdbbf0b;
   border: 1px solid #eec5942b;
