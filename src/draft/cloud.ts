@@ -1,5 +1,5 @@
-import type { MemoryDraft, WishDraft } from './model'
-import type { TrackId } from '../music/model'
+import type { MemoryDraft, WishDraft } from './model.js'
+import type { TrackId } from '../music/model.js'
 export interface GiftSummary {
   id: string
   name: string

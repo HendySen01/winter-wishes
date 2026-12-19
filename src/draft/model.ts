@@ -1,13 +1,13 @@
-import { defaultMusic, normalizeMusic } from '../music/model'
-import type { MusicSettings } from '../music/model'
-import { photoLimit, samplePhotos } from '../memories/model'
-import type { Photo } from '../memories/model'
+import { defaultMusic, normalizeMusic } from '../music/model.js'
+import type { MusicSettings } from '../music/model.js'
+import { photoLimit, samplePhotos } from '../memories/model.js'
+import type { Photo } from '../memories/model.js'
 import {
   availableTemplate,
   normalizeArt,
   resolveTemplate,
-} from '../art/templates'
-import type { ArtSettings, TemplateId } from '../art/templates'
+} from '../art/templates.js'
+import type { ArtSettings, TemplateId } from '../art/templates.js'
 
 export const draftVersion = 1
 

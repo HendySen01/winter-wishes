@@ -1,6 +1,6 @@
-import { ownedTransaction } from './transaction'
+import { ownedTransaction } from './transaction.js'
 import type { Pool, PoolClient } from 'pg'
-import { commands, validDraft } from './contracts'
+import { commands, validDraft } from './contracts.js'
 
 const summary = 'id,name,revision,updated_at AS "updatedAt"'
 const fields = summary + ',draft'

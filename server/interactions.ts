@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import type { Pool, PoolClient } from 'pg'
-import { limits, type Switches } from '../src/draft/interactions'
-import { fail } from './sharePolicy'
-import { ownedTransaction } from './transaction'
+import { limits, type Switches } from '../src/draft/interactions.js'
+import { fail } from './sharePolicy.js'
+import { ownedTransaction } from './transaction.js'
 
 const kind = z.enum(['reply', 'bottle', 'book'])
 const cursor = z

@@ -1,9 +1,9 @@
 import sharp from 'sharp'
 import { parseBuffer } from 'music-metadata'
-import { audioSignature, audioMinutes } from '../src/music/resources'
-import { imageDimensions } from '../src/memories/resources'
-import { pixelMegapixels, viewerEdge } from '../src/memories/model'
-import type { MediaKind } from '../src/draft/media'
+import { audioSignature, audioMinutes } from '../src/music/resources.js'
+import { imageDimensions } from '../src/memories/resources.js'
+import { pixelMegapixels, viewerEdge } from '../src/memories/model.js'
+import type { MediaKind } from '../src/draft/media.js'
 const mime = {
   wav: 'audio/wav',
   mp3: 'audio/mpeg',

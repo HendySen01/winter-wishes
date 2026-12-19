@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
-import { fileMegabytes } from '../src/memories/model'
-import { audioSizeMiB } from '../src/music/resources'
-import { partSize } from '../src/draft/media'
-import { ownedTransaction } from './transaction'
-import { storage } from './storage'
-import { validateMedia } from './validateMedia'
+import { fileMegabytes } from '../src/memories/model.js'
+import { audioSizeMiB } from '../src/music/resources.js'
+import { partSize } from '../src/draft/media.js'
+import { ownedTransaction } from './transaction.js'
+import { storage } from './storage.js'
+import { validateMedia } from './validateMedia.js'
 
 const start = z.strictObject({
   kind: z.enum(['photo', 'audio']),

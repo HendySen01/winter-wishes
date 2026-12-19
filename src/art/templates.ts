@@ -1,4 +1,4 @@
-import type { SceneSettings } from '../draft/model'
+import type { SceneSettings } from '../draft/model.js'
 
 export const compositions = ['classic', 'cinema', 'immersive'] as const
 export type Composition = (typeof compositions)[number]

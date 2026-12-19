@@ -2,9 +2,9 @@ import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Pool } from 'pg'
 import { z } from 'zod'
-import { respond } from './interactions'
-import { validDraft } from './contracts'
-import { ownedTransaction, transaction } from './transaction'
+import { respond } from './interactions.js'
+import { validDraft } from './contracts.js'
+import { ownedTransaction, transaction } from './transaction.js'
 import {
   authorize,
   fail,
@@ -12,10 +12,10 @@ import {
   matches,
   policy,
   releaseMedia,
-} from './sharePolicy'
-import { prepareMedia } from './media'
-import { normalizeDraft, type WishDraft } from '../src/draft/model'
-import { hasLocalMedia, type GiftSnapshot } from '../src/draft/cloud'
+} from './sharePolicy.js'
+import { prepareMedia } from './media.js'
+import { normalizeDraft, type WishDraft } from '../src/draft/model.js'
+import { hasLocalMedia, type GiftSnapshot } from '../src/draft/cloud.js'
 
 const id = z.uuidv4().toLowerCase()
 const command = z.discriminatedUnion('action', [

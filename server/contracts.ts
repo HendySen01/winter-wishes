@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { normalizeDraft } from '../src/draft/model'
-import type { WishDraft } from '../src/draft/model'
-import { samplePhotos } from '../src/memories/model'
-import { validGiftName } from '../src/draft/giftName'
+import { normalizeDraft } from '../src/draft/model.js'
+import type { WishDraft } from '../src/draft/model.js'
+import { samplePhotos } from '../src/memories/model.js'
+import { validGiftName } from '../src/draft/giftName.js'
 
 const localKey = /^[a-f0-9]{32}$/
 const stored = (key: string) =>

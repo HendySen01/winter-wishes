@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.api.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

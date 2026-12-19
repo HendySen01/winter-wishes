@@ -3,8 +3,8 @@ import {
   pixelMegapixels,
   thumbnailEdge,
   viewerEdge,
-} from './model'
-import type { Photo, PhotoAsset } from './model'
+} from './model.js'
+import type { Photo, PhotoAsset } from './model.js'
 
 export type ImportIssue = 'format' | 'size' | 'pixels' | 'decode' | 'limit'
 const formats: Record<string, string> = {
