@@ -139,14 +139,23 @@ export async function uploadPart(
   })
 }
 
-export async function readMedia(pool: Pool, owner: string, request: Request) {
+export async function readMedia(
+  pool: Pool,
+  owner: string | { digest: string },
+  request: Request,
+) {
   const key = request.headers.get('x-media-id')
   if (!id.safeParse(key).success) return invalid()
   const {
     rows: [item],
   } = await pool.query(
-    "SELECT id,mime,kind,bytes FROM wish_media WHERE owner_id=$1 AND id=$2 AND state='ready'",
-    [owner, key],
+    typeof owner === 'string'
+      ? "SELECT id,mime,kind,bytes FROM wish_media WHERE owner_id=$1 AND id=$2 AND state='ready'"
+      : `SELECT m.id,m.mime,m.kind,m.bytes FROM wish_publication p
+    JOIN wish_publication_media r ON (p.owner_id,p.id)=(r.owner_id,r.publication_id)
+    JOIN wish_media m ON (m.owner_id,m.id)=(r.owner_id,r.media_id)
+    WHERE p.digest=$1 AND m.id=$2 AND p.revoked_at IS NULL AND m.state='ready'`,
+    [typeof owner === 'string' ? owner : owner.digest, key],
   )
   if (!item) return missing()
   const store = storage()

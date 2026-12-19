@@ -143,13 +143,15 @@ function load(event: Event) {
         <Upload :size="15" aria-hidden="true" />{{ t('music.import') }}
       </button>
       <button
-        v-if="local"
+        v-if="local || music.track.kind !== 'builtin'"
         type="button"
         class="editor-button"
         :disabled="busy"
         @click="emit('remove')"
       >
-        <X :size="15" aria-hidden="true" />{{ t('music.remove') }}
+        <X :size="15" aria-hidden="true" />{{
+          t(music.track.kind === 'stored' ? 'cloud.unlink' : 'music.remove')
+        }}
       </button>
     </div>
     <p v-if="local" class="editor-hint music-filename" dir="auto">

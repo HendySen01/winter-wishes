@@ -711,7 +711,7 @@ function removeTrack() {
   const previous = localTrack.value
   localTrack.value = undefined
   audioIssue.value = undefined
-  if (draft.value.music.track.kind === 'session')
+  if (draft.value.music.track.kind !== 'builtin')
     patchMusic({ track: defaultMusic().track })
   if (previous) audioResources.release(previous)
 }

@@ -1,6 +1,6 @@
 import { ownedTransaction } from './transaction'
 import type { Pool, PoolClient } from 'pg'
-import { commands } from './contracts'
+import { commands, validDraft } from './contracts'
 
 const summary = 'id,name,revision,updated_at AS "updatedAt"'
 const fields = summary + ',draft'
@@ -27,7 +27,10 @@ export async function gifts(pool: Pool, owner: string, input: unknown) {
       'SELECT ' + fields + ' FROM wish_gift WHERE ' + owned,
       key,
     )
-    return result.rowCount ? Response.json(result.rows[0]) : missing()
+    if (!result.rowCount) return missing()
+    if (!validDraft(result.rows[0].draft))
+      return Response.json({ error: 'unsupported' }, { status: 410 })
+    return Response.json(result.rows[0])
   }
   return ownedTransaction(pool, owner, async (db) => {
     const refs = new Map<string, string>()

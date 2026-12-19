@@ -4,7 +4,7 @@ import { ownedTransaction } from './transaction'
 import { partSize } from '../src/draft/media'
 
 const unused = `touched_at<now()-interval '24 hours' AND NOT EXISTS
- (SELECT FROM wish_gift_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id)`
+ (SELECT FROM wish_gift_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id) AND NOT EXISTS (SELECT FROM wish_publication_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id)`
 export async function collect(pool: Pool) {
   const store = storage()
   const { rows } = await pool.query(

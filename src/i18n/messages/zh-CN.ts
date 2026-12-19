@@ -2,6 +2,27 @@ import type en from './en'
 
 export default {
   cloud: {
+    unlink: '解除私人音乐关联',
+    uploaded: '上传成功。请保存修改，才能在其他设备恢复。',
+    publish: '发布礼物',
+    confirmPublish:
+      '持有链接的人都能查看这份礼物，包括照片和音乐。每次发布生成独立链接，修改或删除草稿不会影响它。确定发布吗？',
+    published: '已发布的礼物',
+    revoke: '撤销分享',
+    confirmRevoke: '撤销后将拒绝新的访问，已下载的内容无法追回。确定撤销吗？',
+    revoked: '已撤销',
+    copy: '复制链接',
+    copied: '链接已复制，请只发给信任的人。',
+    manual: '请选中并复制链接',
+    unsupported: '该版本已不受支持，请联系创作者重新发布。',
+    incomplete: '请在贺卡中填写标题和正文后保存。',
+    closed: '这份礼物的链接不完整、已失效或已被撤销。请向创作者索取完整链接。',
+    partial: '部分照片或音乐无法载入，仍可打开礼物。',
+    retry: '重试',
+    proceed: '继续打开',
+    manage: '管理分享',
+    ready: '已发布，可复制链接。',
+    prepare: '请先上传文件并保存草稿。',
     heading: '我的礼物',
     close: '关闭',
     email: '邮箱',

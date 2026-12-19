@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import SharedGift from './SharedGift.vue'
 import App from './App.vue'
 import CreatorWorkspace from './CreatorWorkspace.vue'
 import { i18n } from './i18n'
@@ -20,7 +21,17 @@ if (params.get('magic') === 'demo')
     ornaments: true,
   })
 const visitorOnly = params.get('view') === 'gift'
-const app = visitorOnly
-  ? createApp(App, { visitorOnly, initialDraft })
-  : createApp(CreatorWorkspace, { initialDraft })
+const shared = location.hash.startsWith('#gift=') || params.has('shared')
+const credential = location.hash.startsWith('#gift=')
+  ? location.hash.slice(6)
+  : ''
+if (shared) history.replaceState(null, '', '/?shared')
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#gift=')) location.reload()
+})
+const app = shared
+  ? createApp(SharedGift, { credential })
+  : visitorOnly
+    ? createApp(App, { visitorOnly, initialDraft })
+    : createApp(CreatorWorkspace, { initialDraft })
 app.use(i18n).mount('#app')

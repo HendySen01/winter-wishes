@@ -98,11 +98,105 @@ function upload() {
         if (signal.aborted) return
         app.value?.uploaded(file, key)
       }
+      uploaded.value = true
     } catch (e) {
       if (!signal.aborted) throw e
     } finally {
       if (pending === controller) stopTransfer()
     }
+  })
+}
+const uploaded = ref(false)
+interface Publication {
+  id: string
+  name: string
+  revision: number
+  publishedAt: string
+  revokedAt: string | null
+}
+const shares = shallowRef<Publication[]>([])
+const managing = ref(false)
+const notice = ref('')
+const manual = ref('')
+const feedback = ref<HTMLElement>()
+let attempt: { id: string; revision: number; requestId: string } | undefined
+function closeLibrary() {
+  password.value = ''
+  leaveShares()
+}
+function leaveShares() {
+  managing.value = false
+  manual.value = notice.value = ''
+  shares.value = []
+}
+async function publication<T>(body: unknown) {
+  const expected = user.value!
+  const result = await call<T>('publications', body, expected)
+  await checkIdentity(expected, listeners.signal)
+  return result
+}
+function manage() {
+  void run(async () => {
+    manual.value = notice.value = ''
+    shares.value = await publication<Publication[]>({ action: 'list' })
+    managing.value = true
+  })
+}
+function publish() {
+  const item = current.value
+  if (
+    !item ||
+    dirty.value ||
+    localMedia.value ||
+    !window.confirm(t('cloud.confirmPublish'))
+  )
+    return
+  void run(async () => {
+    if (attempt?.id !== item.id || attempt.revision !== item.revision)
+      attempt = {
+        id: item.id,
+        revision: item.revision,
+        requestId: crypto.randomUUID(),
+      }
+    const receipt = await publication<Publication>({
+      action: 'publish',
+      ...attempt,
+    })
+    attempt = undefined
+    shares.value = [receipt]
+    managing.value = true
+    notice.value = receipt.revokedAt ? 'revoked' : 'ready'
+    shares.value = await publication<Publication[]>({ action: 'list' })
+  })
+}
+function copyLink(id: string) {
+  void run(async () => {
+    manual.value = notice.value = ''
+    const { credential } = await publication<{ credential: string }>({
+      action: 'link',
+      id,
+    })
+    const link = location.origin + '/?shared#gift=' + credential
+    const before = epoch
+    try {
+      await navigator.clipboard.writeText(link)
+      if (before === epoch) notice.value = 'copied'
+    } catch {
+      if (before === epoch) manual.value = link
+    }
+    await nextTick()
+    if (before === epoch) feedback.value?.scrollIntoView({ block: 'nearest' })
+  })
+}
+function revoke(id: string) {
+  if (!window.confirm(t('cloud.confirmRevoke'))) return
+  void run(async () => {
+    manual.value = notice.value = ''
+    await publication({ action: 'revoke', id })
+    shares.value = shares.value.map((row) =>
+      row.id === id ? { ...row, revokedAt: new Date().toISOString() } : row,
+    )
+    notice.value = 'revoked'
   })
 }
 const sceneKey = ref(0)
@@ -144,6 +238,7 @@ function changed(value: WishDraft) {
     status.value = 'unsaved'
 }
 function reset(value = props.initialDraft, gift?: GiftSummary) {
+  uploaded.value = false
   current.value = gift
   draft.value = value
   dirty.value = false
@@ -155,6 +250,8 @@ function clear(expired = false) {
   deadline = Infinity
   stopTransfer()
   epoch++
+  leaveShares()
+  attempt = undefined
   busy.value = false
   if (expired && user.value && current.value && dirty.value)
     recovery = {
@@ -255,6 +352,7 @@ async function session() {
   }
 }
 function show() {
+  leaveShares()
   action.value = undefined
   dialog.value?.showModal()
   void run(session)
@@ -323,6 +421,7 @@ function save() {
       draft: snapshot,
     })
     current.value = updated
+    uploaded.value = false
     remember(updated)
     dirty.value = draft.value !== snapshot
     status.value = dirty.value ? 'unsaved' : 'saved'
@@ -372,6 +471,7 @@ function submit() {
       if (kind === 'new') reset(created.draft, created)
       else if (kind !== 'duplicate') {
         current.value = created
+        uploaded.value = false
         dirty.value = draft.value !== value
         status.value = dirty.value ? 'unsaved' : 'saved'
       }
@@ -471,10 +571,12 @@ onUnmounted(() => {
     class="library"
     aria-labelledby="library-title"
     @cancel="busy && $event.preventDefault()"
-    @close="password = ''"
+    @close="closeLibrary"
   >
     <header>
-      <h2 id="library-title">{{ t('cloud.heading') }}</h2>
+      <h2 id="library-title">
+        {{ t(managing ? 'cloud.manage' : 'cloud.heading') }}
+      </h2>
       <button
         :aria-label="t('cloud.close')"
         :disabled="busy"
@@ -532,20 +634,71 @@ onUnmounted(() => {
       </button>
     </form>
     <template v-else>
-      <div class="account">
+      <div v-if="!managing" class="account">
         <span>{{ user.email }}</span><button :disabled="busy" @click="logout">
           {{ t('cloud.logout') }}
         </button>
       </div>
-      <p v-if="localMedia">{{ t('cloud.media') }}</p>
+      <p v-if="localMedia && !managing">{{ t('cloud.media') }}</p>
       <button
-        v-if="localMedia && current && !action && app?.localFiles().length"
+        v-if="
+          !managing &&
+          localMedia &&
+          current &&
+          !action &&
+          app?.localFiles().length
+        "
         :disabled="busy"
         @click="upload"
       >
         {{ t('cloud.upload') }}
       </button>
-      <form v-if="action" @submit.prevent="submit">
+      <div v-if="managing" class="shares">
+        <div class="actions">
+          <button :disabled="busy" @click="leaveShares">
+            ← {{ t('cloud.heading') }}</button
+          ><button :disabled="busy" @click="manage">
+            {{ t('cloud.refresh') }}
+          </button>
+        </div>
+        <h3>
+          {{ t('cloud.published') }} ·
+          {{ shares.filter((s) => !s.revokedAt).length }}
+        </h3>
+        <p ref="feedback" role="status" v-if="notice">
+          {{ t('cloud.' + notice) }}
+        </p>
+        <label v-if="manual" ref="feedback"
+          >{{ t('cloud.manual')
+          }}<input
+            readonly
+            :value="manual"
+            @focus="($event.target as HTMLInputElement).select()"
+        /></label>
+        <article
+          v-for="row in shares"
+          :key="row.id"
+          :class="{ revoked: row.revokedAt }"
+        >
+          <div>
+            {{ row.name
+            }}<small
+              >v{{ row.revision }} ·
+              {{ new Date(row.publishedAt).toLocaleString(locale) }}</small
+            >
+          </div>
+          <small v-if="row.revokedAt">{{ t('cloud.revoked') }}</small>
+          <div class="actions" v-else>
+            <button class="primary" :disabled="busy" @click="copyLink(row.id)">
+              {{ t('cloud.copy') }}
+            </button>
+            <button :disabled="busy" @click="revoke(row.id)">
+              {{ t('cloud.revoke') }}
+            </button>
+          </div>
+        </article>
+      </div>
+      <form v-else-if="action" @submit.prevent="submit">
         <h3>{{ t('cloud.' + action) }} {{ selected?.name }}</h3>
         <p v-if="action === 'delete'">{{ t('cloud.confirm') }}</p>
         <label v-else
@@ -576,6 +729,18 @@ onUnmounted(() => {
         <section>
           <h3><Gift :size="17" /> {{ current?.name || t('cloud.local') }}</h3>
           <p role="status">{{ t('cloud.' + status) }}</p>
+          <p v-if="uploaded && dirty">{{ t('cloud.uploaded') }}</p>
+          <p v-if="current && localMedia">{{ t('cloud.prepare') }}</p>
+          <p
+            v-if="
+              current &&
+              !dirty &&
+              !localMedia &&
+              (!draft.card.title.trim() || !draft.card.message.trim())
+            "
+          >
+            {{ t('cloud.incomplete') }}
+          </p>
           <p v-if="status === 'conflict'">{{ t('cloud.resolution') }}</p>
           <div class="actions">
             <button
@@ -587,12 +752,25 @@ onUnmounted(() => {
               {{ t('cloud.import') }}
             </button>
             <button
-              v-else-if="status !== 'conflict'"
+              v-else-if="dirty && status !== 'conflict'"
               class="primary"
               :disabled="busy || !dirty"
               @click="save"
             >
               {{ t('cloud.save') }}
+            </button>
+            <button
+              v-if="current && !dirty"
+              class="primary"
+              :disabled="
+                busy ||
+                localMedia ||
+                !draft.card.title.trim() ||
+                !draft.card.message.trim()
+              "
+              @click="publish"
+            >
+              {{ t('cloud.publish') }}
             </button>
             <button
               v-if="current && dirty"
@@ -611,6 +789,9 @@ onUnmounted(() => {
           </div>
         </section>
         <div class="actions">
+          <button :disabled="busy" @click="manage">
+            {{ t('cloud.manage') }}
+          </button>
           <button :disabled="busy" @click="choose('new')">
             {{ t('cloud.new') }}
           </button>
@@ -655,6 +836,31 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.shares article:not(.revoked) {
+  background: #ffdbbf0b;
+  border: 1px solid #eec5942b;
+  padding: 12px;
+  border-radius: 13px;
+}
+.shares article:not(.revoked) > div:first-child {
+  color: #ffd2a9;
+  font-weight: 600;
+}
+.shares small {
+  font-weight: 400;
+}
+.shares .revoked {
+  color: #d2bdb5;
+}
+.shares > .actions {
+  margin-top: 10px;
+}
+.shares h3 {
+  margin-top: 20px;
+}
+.shares article {
+  flex-wrap: wrap;
+}
 .cloud-entry,
 .library button {
   display: inline-flex;

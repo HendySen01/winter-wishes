@@ -13,6 +13,7 @@ export async function request<T>(
       signal: controller.signal,
       credentials: 'same-origin',
       cache: 'no-store',
+      redirect: 'error',
       method: body ? 'POST' : 'GET',
       headers: {
         'content-type': 'application/json',

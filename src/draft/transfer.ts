@@ -7,36 +7,45 @@ export interface LocalMedia {
   key: string
   url: string
 }
-export function transfer(creator: Creator, signal: AbortSignal) {
+export function transfer(creator: Creator | string, signal: AbortSignal) {
   async function send(
     op: string,
     body?: string | Blob,
     extra?: Record<string, string>,
     inspect?: (response: Response) => void,
   ) {
+    const guest = typeof creator === 'string'
+    if (guest && op !== 'media') throw Error()
     const controller = new AbortController()
     const abort = () => controller.abort()
     if (signal.aborted) throw Error()
     signal.addEventListener('abort', abort, { once: true })
     const timer = setTimeout(abort, 60000)
     try {
-      const response = await fetch('/api/wishes?op=' + op, {
-        method: body ? 'POST' : 'GET',
-        cache: 'no-store',
-        signal: controller.signal,
-        redirect: 'error',
-        credentials: 'same-origin',
-        headers: {
-          'x-wishes-session': creator.sessionId,
-          'x-wishes-user': creator.id,
-          'content-type':
-            typeof body === 'string'
-              ? 'application/json'
-              : 'application/octet-stream',
-          ...extra,
+      const response = await fetch(
+        '/api/wishes?op=' + (guest ? 'sharedMedia' : op),
+        {
+          method: guest || body ? 'POST' : 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+          redirect: 'error',
+          credentials: guest ? 'omit' : 'same-origin',
+          headers: {
+            ...(guest
+              ? { authorization: 'Bearer ' + creator }
+              : {
+                  'x-wishes-session': creator.sessionId,
+                  'x-wishes-user': creator.id,
+                }),
+            'content-type':
+              typeof body === 'string'
+                ? 'application/json'
+                : 'application/octet-stream',
+            ...extra,
+          },
+          body,
         },
-        body,
-      })
+      )
       if (!response.ok) throw new CloudError((await response.json()).error)
       inspect?.(response)
       return await response.blob()

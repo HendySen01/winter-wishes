@@ -1,5 +1,29 @@
 export default {
   cloud: {
+    unlink: 'Unlink private audio',
+    uploaded: 'Uploaded. Save changes to restore on another device.',
+    publish: 'Publish gift',
+    confirmPublish:
+      'Anyone with the link can view this gift, including photos and music. Each publication gets its own link and survives draft edits or deletion. Publish now?',
+    published: 'Published gifts',
+    revoke: 'Revoke link',
+    confirmRevoke: 'Block future access? Downloaded copies cannot be recalled.',
+    revoked: 'Revoked',
+    copy: 'Copy link',
+    copied: 'Link copied. Share only with people you trust.',
+    manual: 'Select and copy the link',
+    unsupported:
+      'This version is no longer supported. Ask the creator for a new gift.',
+    incomplete: 'Add a card title and message, then save.',
+    closed:
+      'This link is incomplete or no longer active. Ask the creator for a new link.',
+    partial:
+      'Some photos or music could not load. You can still open the gift.',
+    retry: 'Try again',
+    proceed: 'Continue',
+    manage: 'Manage links',
+    ready: 'Published. Your link is ready.',
+    prepare: 'Upload files and save the draft first.',
     heading: 'My gifts',
     close: 'Close',
     email: 'Email',

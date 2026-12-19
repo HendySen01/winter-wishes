@@ -2,6 +2,7 @@ import { database } from '../server/database'
 import type { Database } from '../server/database'
 import { credentials } from '../server/contracts'
 import { reserve, uploadPart, readMedia } from '../server/media'
+import { publications, visit } from '../server/publications'
 import { gifts } from '../server/gifts'
 import { getSessionCookie } from 'better-auth/cookies'
 import { createHash } from 'node:crypto'
@@ -69,7 +70,10 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     request.headers.get('origin') !== origin
   )
     return fail(403, 'forbidden')
+  if (op === 'visit' || op === 'sharedMedia')
+    return visit(pool, request, op === 'sharedMedia')
   if (
+    op === 'publications' ||
     reading ||
     op === 'reserve' ||
     op === 'part' ||
@@ -108,6 +112,7 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     const input = await readJson(request)
     if (input instanceof Response) return input
     if (op === 'reserve') return reserve(pool, id, sessionId, input.value)
+    if (op === 'publications') return publications(pool, id, input.value)
     if (op === 'gifts') return gifts(pool, id, input.value)
     // Record intent before revocation so a concurrent tab cannot mistake the
     // deletion for expiry. A valid session always takes precedence over this row.
@@ -167,6 +172,8 @@ export default {
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Vercel-CDN-Cache-Control', 'no-store')
     response.headers.set('X-Content-Type-Options', 'nosniff')
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+    response.headers.set('Referrer-Policy', 'no-referrer')
     return response
   },
 }
