@@ -58,7 +58,7 @@ function sign(digest: string, version: number, end: number) {
 export async function authorize(
   db: PoolClient,
   digest: string,
-  op: 'visit' | 'openGift' | 'sharedMedia',
+  op: 'visit' | 'openGift' | 'sharedMedia' | 'respond',
   grant: string | null,
   input: unknown,
 ) {
@@ -111,7 +111,7 @@ export async function authorize(
     return { args, grant: end + '.' + sign(digest, row.version, end) }
   }
   // Legacy passwordless media clients only carry the original link.
-  if (grant !== null || row.password_hash || op === 'openGift') {
+  if (grant !== null || row.password_hash || op !== 'sharedMedia') {
     const parts = grant?.match(/^(\d{13})\.([\w-]{43})$/)
     if (
       !parts ||
@@ -130,6 +130,12 @@ export async function authorize(
     )
     return Response.json({ opened: true })
   }
+  if (op === 'respond' && !row.opened_at) return fail('unopened', 403)
+  if (op === 'respond')
+    return {
+      args,
+      settings: { reply: row.reply, bottle: row.bottle, book: row.book },
+    }
   return { args }
 }
 

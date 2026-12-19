@@ -59,13 +59,19 @@ npm run preview:cloud
 - 在「管理分享」复制原链接、预览或下载本地生成的二维码、修改设置、撤销、刷新查看首次开启记录。二维码等同完整链接，避免公开。回环地址不能供另一台手机访问。页面刷新丢失凭据后，重新打开收到的原始链接。
 - 只有点击礼物开启按钮并通过服务端验证才登记首次开启。过期、撤销拒绝新的读取。已获准的在途读取和已下载内容无法撤回。过期引用由新版回收任务分批清理。详见[策略与访问边界](docs/架构设计.md#phase-051-高级分享)。
 
+## Phase 05.2 双向情感互动
+
+在隔离开发库执行上述升级流程，确认 006 已应用。新旧链接默认接收私人回信与留言瓶，留言簿默认关闭。赠礼者在「管理分享」中按发布版本进入「互动与收件箱」，独立开关三个入口。访客打开礼物后，在来信末尾自愿回应，或直接关闭来信。
+
+留言簿默认只给赠礼者看。留言者明确同意、赠礼者审核通过且留言簿开启时，同一份礼物的授权访客才可阅读该留言及署名。关闭再开启会恢复已通过的留言。撤销或过期后，赠礼者仍能在原发布下查看、删除历史消息。详见[权限和保留](docs/架构设计.md#phase-052-双向情感互动)。
+
 ## 独立集成验收
 
-从 05A 升级的隔离开发库先运行 `npm run db:migrate` 应用缺失的 002 至 005，再启动新预览并刷新旧标签页。退出时服务端撤销会话，浏览器中可能仍可见已失效的 HttpOnly Cookie，下一次登录会替换它。详见[会话边界](docs/架构设计.md#phase-05a1-会话边界与礼物名称)。
+从 05A 升级的隔离开发库先运行 `npm run db:migrate` 应用缺失的 002 至 006，再启动新预览并刷新旧标签页。退出时服务端撤销会话，浏览器中可能仍可见已失效的 HttpOnly Cookie，下一次登录会替换它。详见[会话边界](docs/架构设计.md#phase-05a1-会话边界与礼物名称)。
 
 先构建，关闭占用 4185 的预览进程。测试机需安装 PostgreSQL 工具并可运行 initdb，加入 PATH 或指定 `PG_BIN` 目录。顺序执行 `npm run check:cloud -- api`、`npm run check:cloud -- session`、`npm run check:cloud -- browser`、`npm run check:cloud -- media` 和 `npm run check:cloud -- files`。session 使用本机 Chrome 做时序测试，browser 使用 Chrome 和 Edge，非默认 Windows 路径可设 `CHROME_PATH` 和 `EDGE_PATH`。
 
-每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。05.1 定向运行 `npm run check:cloud -- publish` 和 `npm run check:cloud -- share`。后者使用独立 Chrome 和 Edge，模拟剪贴板接收，避免写入系统剪贴板。报告分次保存在 `artifacts/phase-05-1/`。不要直接对已有服务运行内部脚本。
+每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。05.1 定向运行 `npm run check:cloud -- publish` 和 `npm run check:cloud -- share`。后者使用独立 Chrome 和 Edge，模拟剪贴板接收，避免写入系统剪贴板。05.2 定向运行 `npm run check:cloud -- interactions`，需要 Chrome 与 Edge。当前报告分次保存在 `artifacts/phase-05-2/`。不要直接对已有服务运行内部脚本。
 
 ## 工程检查
 

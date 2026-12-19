@@ -3,6 +3,7 @@ import type { Database } from '../server/database'
 import { credentials } from '../server/contracts'
 import { reserve, uploadPart, readMedia } from '../server/media'
 import { publications, visit } from '../server/publications'
+import { manageInteractions } from '../server/interactions'
 import { gifts } from '../server/gifts'
 import { getSessionCookie } from 'better-auth/cookies'
 import { createHash } from 'node:crypto'
@@ -70,15 +71,22 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     request.headers.get('origin') !== origin
   )
     return fail(403, 'forbidden')
-  if (op === 'visit' || op === 'sharedMedia' || op === 'openGift') {
+  if (
+    op === 'visit' ||
+    op === 'sharedMedia' ||
+    op === 'openGift' ||
+    op === 'respond'
+  ) {
     const input =
-      op === 'visit' && request.headers.has('content-type')
+      op === 'respond' ||
+      (op === 'visit' && request.headers.has('content-type'))
         ? await readJson(request)
         : { value: {} }
     if (input instanceof Response) return input
     return visit(pool, request, op, input.value)
   }
   if (
+    op === 'inbox' ||
     op === 'publications' ||
     reading ||
     op === 'reserve' ||
@@ -118,6 +126,7 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     const input = await readJson(request)
     if (input instanceof Response) return input
     if (op === 'reserve') return reserve(pool, id, sessionId, input.value)
+    if (op === 'inbox') return manageInteractions(pool, id, input.value)
     if (op === 'publications') return publications(pool, id, input.value)
     if (op === 'gifts') return gifts(pool, id, input.value)
     // Record intent before revocation so a concurrent tab cannot mistake the

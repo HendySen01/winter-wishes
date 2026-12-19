@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import ResponsePaper from './ResponsePaper.vue'
+import { mailboxKey } from '../draft/mailbox'
+import type { Kind } from '../draft/interactions'
+import { inject, onMounted, onUnmounted, ref } from 'vue'
 import { Sparkle, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import LocaleSwitch from './LocaleSwitch.vue'
@@ -9,9 +12,12 @@ import type { CardSettings } from '../draft/model'
 const props = defineProps<{
   card: CardSettings
   poem: string
+  theme: string
   reduced: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
+const mailbox = inject(mailboxKey, null)
+const writing = ref<Kind>()
 const { t } = useI18n()
 const dialog = ref<HTMLDialogElement>()
 const closeButton = ref<HTMLButtonElement>()
@@ -46,7 +52,7 @@ onUnmounted(() => {
     ref="dialog"
     class="winter-letter"
     :class="{ 'is-closing': closing }"
-    aria-labelledby="winter-letter-title"
+    :aria-labelledby="writing ? 'response-title' : 'winter-letter-title'"
     @cancel.prevent="close"
     @keydown.esc.stop.prevent="close"
     @click="clickOutside"
@@ -66,7 +72,12 @@ onUnmounted(() => {
       </button>
     </div>
     <article class="letter-paper">
-      <header class="letter-heading">
+      <header
+        class="letter-heading"
+        v-show="!writing"
+        :tabindex="mailbox ? 0 : undefined"
+        :class="{ 'with-replies': mailbox }"
+      >
         <Sparkle :size="24" :stroke-width="1" aria-hidden="true" />
         <h2 id="winter-letter-title" dir="auto">
           {{ cardText(card.title, t('gift.letter.title')) }}
@@ -75,20 +86,39 @@ onUnmounted(() => {
       </header>
       <section
         class="letter-scroll"
+        :style="writing ? { gridRow: '1 / -1', paddingTop: '0' } : undefined"
         tabindex="0"
         :aria-label="t('gift.letter.text')"
       >
-        <p v-if="card.recipient.trim()" class="letter-recipient" dir="auto">
-          {{ t('gift.recipient', { name: card.recipient }) }}
-        </p>
-        <pre v-if="poem" class="poem">{{ poem }}</pre>
-        <p class="letter-text" dir="auto">
-          {{ cardText(card.message, t('gift.letter.defaultMessage')) }}
-        </p>
-        <p v-if="card.signature.trim()" class="letter-signature" dir="auto">
-          {{ card.signature }}
-        </p>
+        <div v-show="!writing">
+          <p v-if="card.recipient.trim()" class="letter-recipient" dir="auto">
+            {{ t('gift.recipient', { name: card.recipient }) }}
+          </p>
+          <pre v-if="poem" class="poem">{{ poem }}</pre>
+          <p class="letter-text" dir="auto">
+            {{ cardText(card.message, t('gift.letter.defaultMessage')) }}
+          </p>
+          <p v-if="card.signature.trim()" class="letter-signature" dir="auto">
+            {{ card.signature }}
+          </p>
+        </div>
+        <ResponsePaper
+          v-if="mailbox"
+          :mailbox="mailbox"
+          :theme="theme"
+          :reduced="reduced"
+          v-model="writing"
+        />
       </section>
     </article>
   </dialog>
 </template>
+<style scoped>
+/* Long headings must leave room to scroll to the end of a shared letter. */
+.with-replies {
+  max-height: 32vh;
+  max-height: 32dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+</style>

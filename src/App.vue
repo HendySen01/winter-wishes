@@ -1554,6 +1554,7 @@ onUnmounted(() => {
       v-if="overlay?.kind === 'letter'"
       :card="draft.card"
       :poem="poem"
+      :theme="draft.art.id"
       :reduced="reduced"
       @close="closeLetter"
     />

@@ -2,6 +2,12 @@
 import { nextTick, computed, onUnmounted, ref, shallowRef } from 'vue'
 import { Cloud, X, Gift, Copy, Pencil, Trash2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import {
+  kinds,
+  type Mail,
+  type InboxEntry,
+  type Moderation,
+} from './draft/interactions'
 import ShareOptions from './components/ShareOptions.vue'
 import { zone, type Publication } from './draft/share'
 import App from './App.vue'
@@ -148,7 +154,48 @@ function closeLibrary() {
   options.value?.clearPassword()
   leaveShares()
 }
+const inbox = shallowRef<{ row: Publication; mail: Mail<InboxEntry> }>()
+const inboxTitle = ref<HTMLElement>()
+function moderate(row: Publication, cmd: Moderation = { action: 'inbox' }) {
+  if (cmd.action === 'delete' && !window.confirm(t('mail.remove'))) return
+  void run(async () => {
+    const expected = user.value!
+    const mail = await call<Mail<InboxEntry>>(
+      'inbox',
+      { id: row.id, ...cmd },
+      expected,
+    )
+    await checkIdentity(expected, listeners.signal)
+    const previous =
+      cmd.action === 'inbox' && cmd.before ? inbox.value?.mail.items : undefined
+    if (previous) mail.items.unshift(...previous)
+    inbox.value = { row, mail }
+    await nextTick()
+    if (previous) {
+      const firstNew =
+        dialog.value?.querySelectorAll<HTMLElement>('.inbox article')[
+          previous.length
+        ]
+      if (firstNew) {
+        firstNew.focus()
+        return
+      }
+    }
+    inboxTitle.value?.focus()
+    dialog.value?.scrollTo(0, 0)
+  })
+}
+function leaveInbox() {
+  const id = inbox.value?.row.id
+  inbox.value = undefined
+  void nextTick(() =>
+    dialog.value
+      ?.querySelector<HTMLButtonElement>('[data-inbox="' + id + '"]')
+      ?.focus(),
+  )
+}
 function leaveShares() {
+  inbox.value = undefined
   editing.value = undefined
   managing.value = false
   clearFeedback()
@@ -734,6 +781,83 @@ onUnmounted(() => {
           </button>
         </div>
       </form>
+      <section v-else-if="inbox" class="inbox">
+        <h3 tabindex="-1" ref="inboxTitle">
+          {{ inbox.row.name }} · {{ t('mail.inbox') }}
+        </h3>
+        <div class="actions">
+          <button :disabled="busy" @click="leaveInbox">
+            ← {{ t('cloud.manage') }}
+          </button>
+          <button :disabled="busy" @click="moderate(inbox.row)">
+            {{ t('cloud.refresh') }}
+          </button>
+        </div>
+        <p>{{ t('mail.retain') }}</p>
+        <div class="actions" v-if="!inbox.row.expired && !inbox.row.revokedAt">
+          <button
+            v-for="kind in kinds"
+            :key="kind"
+            role="switch"
+            :aria-checked="inbox.mail[kind]"
+            :aria-label="t('mail.' + kind)"
+            :disabled="busy"
+            @click="
+              moderate(inbox.row, {
+                action: 'toggle',
+                kind,
+                enabled: !inbox.mail[kind],
+              })
+            "
+          >
+            {{ t('mail.' + kind) }} ·
+            {{ t(inbox.mail[kind] ? 'mail.on' : 'mail.off') }}
+          </button>
+        </div>
+        <p v-if="!inbox.mail.items.length">{{ t('mail.none') }}</p>
+        <article v-for="item in inbox.mail.items" tabindex="-1" :key="item.seq">
+          <strong
+            >{{ t('mail.' + item.kind) }} ·
+            {{ t('mail.' + item.state) }}</strong
+          >
+          <small
+            ><bdi>{{ item.signature || t('mail.anonymous') }}</bdi> ·
+            {{ new Date(item.createdAt).toLocaleString(locale) }}</small
+          >
+          <p dir="auto">{{ item.body }}</p>
+          <div class="actions">
+            <button
+              v-if="item.state === 'pending' || item.state === 'hidden'"
+              :disabled="busy"
+              @click="moderate(inbox.row, { action: 'approve', seq: item.seq })"
+            >
+              {{ t('mail.approve') }}
+            </button>
+            <button
+              v-if="item.state === 'visible' || item.state === 'pending'"
+              :disabled="busy"
+              @click="moderate(inbox.row, { action: 'hide', seq: item.seq })"
+            >
+              {{ t('mail.hide') }}
+            </button>
+            <button
+              :disabled="busy"
+              @click="moderate(inbox.row, { action: 'delete', seq: item.seq })"
+            >
+              {{ t('cloud.delete') }}
+            </button>
+          </div>
+        </article>
+        <button
+          v-if="inbox.mail.before"
+          :disabled="busy"
+          @click="
+            moderate(inbox.row, { action: 'inbox', before: inbox.mail.before })
+          "
+        >
+          {{ t('mail.more') }}
+        </button>
+      </section>
       <div v-else-if="managing" class="shares">
         <div class="actions">
           <button :disabled="busy" @click="leaveShares">
@@ -798,6 +922,9 @@ onUnmounted(() => {
                 : t('cloud.unopened')
             }}</small>
           </div>
+          <button :data-inbox="row.id" :disabled="busy" @click="moderate(row)">
+            {{ t('mail.inbox') }}
+          </button>
           <small v-if="row.revokedAt">{{ t('cloud.revoked') }}</small>
           <small v-else-if="row.expired">{{ t('cloud.linkExpired') }}</small>
           <div class="actions" v-else>
@@ -964,6 +1091,23 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.inbox article {
+  display: block;
+  border-top: 1px solid #eec59440;
+  margin: 18px 0;
+  padding-top: 18px;
+}
+.inbox article p {
+  white-space: pre-wrap;
+  color: #ffead6;
+}
+.inbox h3 {
+  margin: 15px 0;
+}
+.library .inbox button[aria-checked='true'] {
+  background: #ffdbbf24;
+  border-color: #ffdbbf99;
+}
 .share-options {
   margin: 0 0 12px;
 }

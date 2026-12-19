@@ -8,11 +8,20 @@ import { once } from 'node:events'
 
 const suite = process.argv[2]
 if (
-  !['api', 'browser', 'session', 'media', 'files', 'publish', 'share'].includes(
-    suite,
-  )
+  ![
+    'api',
+    'browser',
+    'session',
+    'media',
+    'files',
+    'publish',
+    'share',
+    'interactions',
+  ].includes(suite)
 )
-  throw Error('Choose api, browser, media, files, publish, share or session')
+  throw Error(
+    'Choose api, browser, media, files, publish, share, interactions or session',
+  )
 const executable = (name: string) =>
   join(
     process.env.PG_BIN ?? '',
@@ -25,7 +34,7 @@ await once(probe, 'listening')
 probe.close()
 await once(probe, 'close')
 
-const root = resolve('artifacts/phase-05-1')
+const root = resolve('artifacts/phase-05-2')
 mkdirSync(root, { recursive: true })
 const out = join(root, new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(out)
@@ -46,7 +55,7 @@ writeFileSync(
     2,
   ),
 )
-const data = mkdtempSync(join(tmpdir(), 'ww051-'))
+const data = mkdtempSync(join(tmpdir(), 'ww052-'))
 const pw = randomBytes(24).toString('hex')
 const url = new URL('postgresql://127.0.0.1:56494/postgres')
 url.username = 'tester'
@@ -121,7 +130,10 @@ try {
   }
   process.env.EVIDENCE = out
   process.env.BETTER_AUTH_URL = origin
-  if (suite === 'publish') {
+  if (suite === 'interactions') {
+    process.env.WW_TEST_DATABASE = url.href
+    await import('./verify-interactions')
+  } else if (suite === 'publish') {
     process.env.WW_TEST_DATABASE = url.href
     process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR
     await import('./verify-publish')

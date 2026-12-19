@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { respond } from './interactions'
 import { validDraft } from './contracts'
 import { ownedTransaction, transaction } from './transaction'
 import {
@@ -229,7 +230,7 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
 export async function visit(
   pool: Pool,
   request: Request,
-  op: 'visit' | 'sharedMedia' | 'openGift',
+  op: 'visit' | 'sharedMedia' | 'openGift' | 'respond',
   input: unknown,
 ) {
   const credential = request.headers
@@ -246,6 +247,8 @@ export async function visit(
       input,
     )
     if (permission instanceof Response) return permission
+    if (op === 'respond')
+      return respond(db, permission.args, permission.settings!, input)
     if (op === 'sharedMedia')
       return prepareMedia(db, permission.args[0], request, permission.args[1])
     const {

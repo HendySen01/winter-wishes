@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Clock3, LockKeyhole, Snowflake } from '@lucide/vue'
 import { zone } from './draft/share'
-import { ref, shallowRef, nextTick, onUnmounted } from 'vue'
+import { mailbox, mailboxKey } from './draft/mailbox'
+import { provide, ref, shallowRef, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { availableTemplate } from './art/templates'
 import { normalizeDraft, type WishDraft } from './draft/model'
@@ -19,6 +20,10 @@ const password = ref('')
 const opensAt = ref('')
 const countdown = ref('')
 let grant = ''
+provide(
+  mailboxKey,
+  mailbox(props.credential, () => grant),
+)
 let timer: number | undefined
 let controller: AbortController | undefined
 function resume() {
