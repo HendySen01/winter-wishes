@@ -108,6 +108,10 @@ let writes = 0
 for (const page of [p, q]) {
   page.setDefaultTimeout(40000)
   page.on('dialog', (d) => d.accept())
+  page.on('response', (r) => {
+    if (r.status() === 429)
+      console.log('429', new URL(r.url()).searchParams.get('op'))
+  })
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 90)))
   page.on('request', (r) => {
     if (r.url().endsWith('op=part')) writes++

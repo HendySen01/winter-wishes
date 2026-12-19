@@ -3,6 +3,8 @@ export default {
     optional: 'Leave a note if you wish',
     reply: 'Write back',
     bottle: 'Wish bottle',
+    scrollReview: 'Scroll down to review',
+    full: 'This gift has reached its message limit.',
     book: 'Guestbook',
     back: 'Back to letter',
     sent: 'Delivered to the gift giver.',
@@ -146,6 +148,10 @@ export default {
       'Keep your changes as a new gift, or reopen the latest version from the list.',
     loading: 'Connecting…',
     limited: 'Too many attempts. Try again in a minute.',
+    traffic: 'Too many requests. Try again in a minute.',
+    draftFull: 'Draft limit reached. Delete an unused draft to make room.',
+    historyFull:
+      'Publication history is full. Existing links can still be managed.',
     invalid: 'Check your input and draft version.',
     credentials:
       'Check the email and password, or try signing in to an existing account.',

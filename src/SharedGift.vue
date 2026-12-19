@@ -136,7 +136,9 @@ async function load() {
           throw new CloudError('closed')
         if (
           e instanceof CloudError &&
-          ['reauthorize', 'linkExpired', 'waiting'].includes(e.message)
+          ['reauthorize', 'linkExpired', 'waiting', 'traffic'].includes(
+            e.message,
+          )
         )
           throw new CloudError(
             e.message === 'waiting' ? 'reauthorize' : e.message,
@@ -195,7 +197,7 @@ void load()
         <button>{{ t('cloud.unlock') }}</button>
       </form>
       <button
-        v-if="['unavailable', 'reauthorize'].includes(status)"
+        v-if="['unavailable', 'reauthorize', 'traffic'].includes(status)"
         @click="load()"
       >
         {{ t('cloud.retry') }}

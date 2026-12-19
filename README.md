@@ -61,17 +61,17 @@ npm run preview:cloud
 
 ## Phase 05.2 双向情感互动
 
-在隔离开发库执行上述升级流程，确认 006 已应用。新旧链接默认接收私人回信与留言瓶，留言簿默认关闭。赠礼者在「管理分享」中按发布版本进入「互动与收件箱」，独立开关三个入口。访客打开礼物后，在来信末尾自愿回应，或直接关闭来信。
+在隔离开发库执行上述升级流程，确认 006 和 007 已应用。新旧链接默认接收私人回信与留言瓶，留言簿默认关闭。赠礼者在「管理分享」中按发布版本进入「互动与收件箱」，独立开关三个入口。访客打开礼物后，在来信末尾自愿回应，或直接关闭来信。
 
 留言簿默认只给赠礼者看。留言者明确同意、赠礼者审核通过且留言簿开启时，同一份礼物的授权访客才可阅读该留言及署名。关闭再开启会恢复已通过的留言。撤销或过期后，赠礼者仍能在原发布下查看、删除历史消息。详见[权限和保留](docs/架构设计.md#phase-052-双向情感互动)。
 
 ## 独立集成验收
 
-从 05A 升级的隔离开发库先运行 `npm run db:migrate` 应用缺失的 002 至 006，再启动新预览并刷新旧标签页。退出时服务端撤销会话，浏览器中可能仍可见已失效的 HttpOnly Cookie，下一次登录会替换它。详见[会话边界](docs/架构设计.md#phase-05a1-会话边界与礼物名称)。
+从 05A 升级的隔离开发库先运行 `npm run db:migrate` 应用缺失的 002 至 007，再启动新预览并刷新旧标签页。退出时服务端撤销会话，浏览器中可能仍可见已失效的 HttpOnly Cookie，下一次登录会替换它。详见[会话边界](docs/架构设计.md#phase-05a1-会话边界与礼物名称)。
 
 先构建，关闭占用 4185 的预览进程。测试机需安装 PostgreSQL 工具并可运行 initdb，加入 PATH 或指定 `PG_BIN` 目录。顺序执行 `npm run check:cloud -- api`、`npm run check:cloud -- session`、`npm run check:cloud -- browser`、`npm run check:cloud -- media` 和 `npm run check:cloud -- files`。session 使用本机 Chrome 做时序测试，browser 使用 Chrome 和 Edge，非默认 Windows 路径可设 `CHROME_PATH` 和 `EDGE_PATH`。
 
-每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。05.1 定向运行 `npm run check:cloud -- publish` 和 `npm run check:cloud -- share`。后者使用独立 Chrome 和 Edge，模拟剪贴板接收，避免写入系统剪贴板。05.2 定向运行 `npm run check:cloud -- interactions`，需要 Chrome 与 Edge。当前报告分次保存在 `artifacts/phase-05-2/`。不要直接对已有服务运行内部脚本。
+每次自建临时集群（回环 56494，随机凭据），重复迁移两次，用独立测试身份运行后停止。脚本输出临时数据目录，使用测试机临时目录的清理策略。05.1 定向运行 `npm run check:cloud -- publish` 和 `npm run check:cloud -- share`。后者使用独立 Chrome 和 Edge，模拟剪贴板接收，避免写入系统剪贴板。05.2 定向运行 `npm run check:cloud -- interactions`，需要 Chrome 与 Edge。当前报告分次保存在 `artifacts/phase-06a/`。不要直接对已有服务运行内部脚本。
 
 ## 工程检查
 
@@ -88,3 +88,7 @@ npm run build
 - [视觉设计规范](docs/视觉设计规范.md)
 - [开发路线与交接计划](docs/开发路线.md)
 - [进度与验收记录](docs/进度.md)
+
+## Phase 06A 安全加固与发布准备
+
+v1.0 业务功能已冻结。先按上文构建和准备回环测试环境。运行 `npm run check:cloud -- capacity` 在独立集群注入 007 冲突，检查业务回滚、恢复、容量和并发预算。设置 `WW_AAC` 为测试机 ffmpeg 可执行文件路径后，运行 `npm run check:cloud -- release`。该脚本在独立目录生成合成 AAC/M4A，用 Chrome 操作生产包、检测最大 WAV、20 图、重复进出、WebGL 恢复及插画，含约两分钟采样。每个套件单独运行，端口不可共用。参考[发布门禁](docs/发布门禁.md)及[进度](docs/进度.md)，未授权云端操作或正式发布。

@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+import { Pool } from 'pg'
 import { spawnSync, spawn, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
@@ -17,10 +19,12 @@ if (
     'publish',
     'share',
     'interactions',
+    'release',
+    'capacity',
   ].includes(suite)
 )
   throw Error(
-    'Choose api, browser, media, files, publish, share, interactions or session',
+    'Choose api, browser, media, files, publish, share, interactions, release, capacity or session',
   )
 const executable = (name: string) =>
   join(
@@ -34,7 +38,7 @@ await once(probe, 'listening')
 probe.close()
 await once(probe, 'close')
 
-const root = resolve('artifacts/phase-05-2')
+const root = resolve('artifacts/phase-06a')
 mkdirSync(root, { recursive: true })
 const out = join(root, new Date().toISOString().replaceAll(':', '-'))
 mkdirSync(out)
@@ -55,7 +59,7 @@ writeFileSync(
     2,
   ),
 )
-const data = mkdtempSync(join(tmpdir(), 'ww052-'))
+const data = mkdtempSync(join(tmpdir(), 'ww06a-'))
 const pw = randomBytes(24).toString('hex')
 const url = new URL('postgresql://127.0.0.1:56494/postgres')
 url.username = 'tester'
@@ -117,6 +121,28 @@ let server
 try {
   const migrate = () =>
     run(process.execPath, ['--import', 'tsx', 'server/migrate.ts'])
+  if (suite === 'capacity') {
+    const pool = new Pool({ connectionString: url.href })
+    try {
+      // Force the final migration to fail in this newly initialized cluster.
+      await pool.query('CREATE TABLE wish_budget(dummy integer)')
+      assert.throws(migrate, /Migration failed during 007_budget.sql/)
+      const {
+        rows: [state],
+      } = await pool.query(
+        "SELECT to_regclass('wish_gift') IS NULL AS rolled_back, to_regclass('wish_migrations') IS NULL AS ledger_absent, to_regclass('session') IS NOT NULL AS auth_retained",
+      )
+      assert.deepEqual(state, {
+        rolled_back: true,
+        ledger_absent: true,
+        auth_retained: true,
+      })
+      await pool.query('ALTER TABLE wish_budget RENAME TO injected_conflict')
+      writeFileSync(join(out, 'rollback.json'), JSON.stringify(state))
+    } finally {
+      await pool.end()
+    }
+  }
   writeFileSync(join(out, 'migration.txt'), version + migrate() + migrate())
   server = spawn(process.execPath, ['--import', 'tsx', 'server/preview.ts'], {
     env,
@@ -130,7 +156,11 @@ try {
   }
   process.env.EVIDENCE = out
   process.env.BETTER_AUTH_URL = origin
-  if (suite === 'interactions') {
+  if (suite === 'release') await import('./verify-release')
+  else if (suite === 'capacity') {
+    process.env.WW_TEST_DATABASE = url.href
+    await import('./verify-capacity')
+  } else if (suite === 'interactions') {
     process.env.WW_TEST_DATABASE = url.href
     await import('./verify-interactions')
   } else if (suite === 'publish') {

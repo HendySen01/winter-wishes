@@ -162,6 +162,15 @@ export async function publications(pool: Pool, owner: string, input: unknown) {
         return fail('receiptConflict', 409)
       return receipt(prior.id)
     }
+    if (
+      (
+        await db.query(
+          'SELECT 1 FROM wish_publication WHERE owner_id=$1 OFFSET 199 LIMIT 1',
+          [owner],
+        )
+      ).rowCount
+    )
+      return fail('historyFull', 429)
     const {
       rows: [gift],
     } = await db.query(

@@ -1,4 +1,5 @@
 import { database } from '../server/database'
+import { admit } from '../server/budget'
 import type { Database } from '../server/database'
 import { credentials } from '../server/contracts'
 import { reserve, uploadPart, readMedia } from '../server/media'
@@ -67,10 +68,15 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     request.method === 'GET' && (op === 'session' || op === 'media')
   if (!reading && request.method !== 'POST') return fail(405, 'invalid')
   if (
-    (!reading || (op === 'media' && request.headers.has('origin'))) &&
+    (!reading || request.headers.has('origin')) &&
     request.headers.get('origin') !== origin
   )
     return fail(403, 'forbidden')
+  if (!(await admit(pool, headers.get('x-wishes-address')!, op)))
+    return Response.json(
+      { error: 'traffic' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    )
   if (
     op === 'visit' ||
     op === 'sharedMedia' ||
@@ -189,6 +195,12 @@ export default {
     response.headers.set('X-Content-Type-Options', 'nosniff')
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
     response.headers.set('Referrer-Policy', 'no-referrer')
+    response.headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+    response.headers.set(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    )
+
     return response
   },
 }

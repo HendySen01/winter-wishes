@@ -879,7 +879,7 @@ function useFallback(error?: unknown) {
   renderFailed.value = error !== undefined
   message.value = null
   if (error !== undefined)
-    console.warn('Winter Wishes switched to the illustrated scene.', error)
+    console.warn('Winter Wishes switched to the illustrated scene.')
   playFallback()
 }
 

@@ -77,6 +77,12 @@ export async function gifts(pool: Pool, owner: string, input: unknown) {
   async function write(pool: PoolClient) {
     if (cmd.action === 'list' || cmd.action === 'open') throw Error()
     if (cmd.action === 'create') {
+      const full = await pool.query(
+        `SELECT 1 WHERE NOT EXISTS (SELECT FROM wish_gift WHERE owner_id=$1 AND id=$2) AND EXISTS (SELECT FROM wish_gift WHERE owner_id=$1 OFFSET 99)`,
+        key,
+      )
+      if (full.rowCount)
+        return Response.json({ error: 'draftFull' }, { status: 429 })
       // Replaying an identical creation after a lost response never overwrites edits.
       const result = await pool.query(
         `INSERT INTO wish_gift(owner_id,id,name,draft) VALUES($1,$2,$3,$4)

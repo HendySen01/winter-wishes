@@ -87,7 +87,12 @@ export function mailbox(credential: string, grant: () => string) {
 }
 export function mailError(e: unknown) {
   if (e instanceof CloudError) {
-    if (['disabled', 'limited', 'duplicate', 'invalid'].includes(e.message))
+    if (e.message === 'traffic') return 'limited'
+    if (
+      ['disabled', 'limited', 'duplicate', 'invalid', 'full'].includes(
+        e.message,
+      )
+    )
       return e.message
     if (
       ['missing', 'linkExpired', 'reauthorize', 'waiting', 'unopened'].includes(

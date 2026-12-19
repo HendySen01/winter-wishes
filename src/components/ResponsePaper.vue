@@ -18,6 +18,11 @@ const error = ref('')
 const waiting = ref(false)
 const panel = ref<HTMLElement>()
 const pages = ref<HTMLElement>()
+const reviewButton = ref<HTMLButtonElement>()
+function showReview() {
+  reviewButton.value?.scrollIntoView({ block: 'center' })
+  reviewButton.value?.focus({ preventScroll: true })
+}
 function showPages() {
   pages.value?.focus()
   pages.value?.scrollIntoView({ block: 'start' })
@@ -98,6 +103,15 @@ async function send() {
         <ArrowLeft :size="16" />{{ t('mail.back') }}
       </button>
       <button
+        v-if="
+          active === 'bottle' && mail?.bottle && !draft.sent && !draft.confirm
+        "
+        class="back jump scroll-review"
+        @click="showReview"
+      >
+        {{ t('mail.scrollReview') }} ↓
+      </button>
+      <button
         v-if="active === 'book' && mail?.items.length && !draft.confirm"
         class="back jump"
         @click="showPages"
@@ -174,7 +188,11 @@ async function send() {
               t('mail.consent')
             }}</label
           >
-          <button class="send" :disabled="!draft.body.trim()">
+          <button
+            ref="reviewButton"
+            class="send"
+            :disabled="!draft.body.trim()"
+          >
             {{ t('mail.review') }}
           </button>
         </form>
@@ -356,6 +374,16 @@ button:disabled {
 }
 .jump {
   float: right;
+}
+.scroll-review {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .scroll-review {
+    display: inline-flex;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 @media (max-height: 640px) {
   .response {

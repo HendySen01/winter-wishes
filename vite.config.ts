@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import deployment from './vercel.json' with { type: 'json' }
 
 const browserTargets = [
   'chrome111',
@@ -11,6 +12,11 @@ const browserTargets = [
 
 export default defineConfig({
   plugins: [vue()],
+  preview: {
+    headers: Object.fromEntries(
+      deployment.headers[0].headers.map(({ key, value }) => [key, value]),
+    ),
+  },
   build: {
     target: browserTargets,
     cssTarget: browserTargets,

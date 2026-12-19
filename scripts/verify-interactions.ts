@@ -487,6 +487,23 @@ try {
     }
     await btn(q, 'Wish bottle').click()
     await shot(q, name + '-bottle')
+    if (name === 'illustration') {
+      const jump = q.locator('.scroll-review')
+      await jump.waitFor()
+      assert.ok(
+        await jump.evaluate(
+          (el) => el.getBoundingClientRect().bottom <= innerHeight,
+        ),
+      )
+      await q.fill('.response textarea', 'Snow')
+      await jump.focus()
+      await q.keyboard.press('Enter')
+      await q.waitForSelector('.response form .send:focus')
+      await shot(q, 'bottle-review')
+      await q.keyboard.press('Enter')
+      await q.waitForSelector('.response .buttons')
+      pass('Short landscape hint jumps to Review by keyboard without sending')
+    } else assert.equal(await q.locator('.scroll-review:visible').count(), 0)
     if (name === 'stardust') {
       await q.click('.winter-letter [lang="zh-CN"]')
       await shot(q, 'bottle-zh')

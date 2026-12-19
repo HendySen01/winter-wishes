@@ -112,6 +112,16 @@ export async function respond(
     args,
   )
   if (recent.rowCount === 10) return fail('limited', 429)
+  // Include deleted receipts. A full mailbox still allows moderation and replay.
+  if (
+    (
+      await db.query(
+        'SELECT 1 FROM wish_interaction WHERE owner_id=$1 AND publication_id=$2 OFFSET 999 LIMIT 1',
+        args,
+      )
+    ).rowCount
+  )
+    return fail('full', 429)
   await db.query(
     `INSERT INTO wish_interaction(owner_id,publication_id,request_id,kind,signature,body,consent,state)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
