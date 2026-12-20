@@ -361,6 +361,26 @@ const foreign = (
 ).key
 await send({ ...b, ...part(foreign) }, 'part', 200, photo)
 await send({ ...h, ...part(foreign) }, 'sharedMedia', 404, {})
+// A creator session cannot replace visitor credentials or extend the snapshot.
+const linked = { ...a, ...h }
+const issued = (await send(linked, 'visit', 200, {})).headers.get(
+  'x-wishes-grant',
+)!
+const authenticated = { ...linked, 'x-wishes-grant': issued }
+for (const op of ['visit', 'openGift', 'sharedMedia', 'respond'])
+  await send({ ...a, ...part(key) }, op, 404, {})
+for (const op of ['openGift', 'sharedMedia', 'respond']) {
+  await send({ ...linked, ...part(key) }, op, 401, {})
+  await send(
+    { ...authenticated, ...part(key), 'x-wishes-grant': 'invalid' },
+    op,
+    401,
+    {},
+  )
+}
+await send({ ...authenticated, ...part(key) }, 'sharedMedia', 200, {})
+await send({ ...authenticated, ...part(foreign) }, 'sharedMedia', 404, {})
+await send({ ...authenticated, ...b, ...part(foreign) }, 'sharedMedia', 404, {})
 draft.card.message = 'Second'
 draft.memories.items = []
 await send(a, 'gifts', 200, { action: 'save', id, revision: 3, draft })

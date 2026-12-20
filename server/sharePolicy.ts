@@ -61,6 +61,7 @@ export async function authorize(
   op: 'visit' | 'openGift' | 'sharedMedia' | 'respond',
   grant: string | null,
   input: unknown,
+  allowLegacyMedia = false,
 ) {
   const {
     rows: [row],
@@ -111,7 +112,12 @@ export async function authorize(
     return { args, grant: end + '.' + sign(digest, row.version, end) }
   }
   // Legacy passwordless media clients only carry the original link.
-  if (grant !== null || row.password_hash || op !== 'sharedMedia') {
+  if (
+    !allowLegacyMedia ||
+    grant !== null ||
+    row.password_hash ||
+    op !== 'sharedMedia'
+  ) {
     const parts = grant?.match(/^(\d{13})\.([\w-]{43})$/)
     if (
       !parts ||

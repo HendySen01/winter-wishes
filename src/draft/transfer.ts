@@ -1,5 +1,6 @@
 import type { Creator } from './cloud'
-import { CloudError } from './client'
+import { checkResponse, CloudError } from './client'
+import { visitorRequest } from './visitor'
 import { partSize, type MediaKind } from './media'
 
 export interface LocalMedia {
@@ -15,7 +16,7 @@ export function transfer(
   async function send(
     op: string,
     body?: string | Blob,
-    extra?: Record<string, string>,
+    extra: Record<string, string> = {},
     inspect?: (response: Response) => void,
   ) {
     const guest = typeof creator === 'string'
@@ -26,34 +27,36 @@ export function transfer(
     signal.addEventListener('abort', abort, { once: true })
     const timer = setTimeout(abort, 60000)
     try {
-      const response = await fetch(
-        '/api/wishes?op=' + (guest ? 'sharedMedia' : op),
-        {
-          method: guest || body ? 'POST' : 'GET',
-          cache: 'no-store',
-          signal: controller.signal,
-          redirect: 'error',
-          credentials: guest ? 'omit' : 'same-origin',
-          headers: {
-            ...(guest
-              ? {
-                  authorization: 'Bearer ' + creator,
-                  ...(grant ? { 'x-wishes-grant': grant } : {}),
-                }
-              : {
-                  'x-wishes-session': creator.sessionId,
-                  'x-wishes-user': creator.id,
-                }),
-            'content-type':
-              typeof body === 'string'
-                ? 'application/json'
-                : 'application/octet-stream',
-            ...extra,
-          },
-          body,
-        },
+      const response = guest
+        ? await visitorRequest(creator, controller.signal, {
+            op: 'sharedMedia',
+            grant,
+            key: extra['x-media-id'],
+            range: extra.range,
+          })
+        : await fetch('/api/wishes?op=' + op, {
+            method: body ? 'POST' : 'GET',
+            cache: 'no-store',
+            signal: controller.signal,
+            redirect: 'error',
+            credentials: 'same-origin',
+            headers: {
+              'x-wishes-session': creator.sessionId,
+              'x-wishes-user': creator.id,
+              'content-type':
+                typeof body === 'string'
+                  ? 'application/json'
+                  : 'application/octet-stream',
+              ...extra,
+            },
+            body,
+          })
+      if (!guest) await checkResponse(response)
+      if (
+        guest &&
+        !/^(image|audio)\//i.test(response.headers.get('content-type') ?? '')
       )
-      if (!response.ok) throw new CloudError((await response.json()).error)
+        throw new CloudError('unexpected')
       inspect?.(response)
       return await response.blob()
     } finally {

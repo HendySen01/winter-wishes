@@ -2,6 +2,8 @@ import type en from './en'
 
 export default {
   mail: {
+    platform:
+      '此预览需要 Vercel 访问权限。请在新标签页登录 Vercel，再回到这里重试。',
     optional: '如果愿意，留几句话',
     reply: '写回信',
     bottle: '留言瓶',
@@ -47,6 +49,11 @@ export default {
     hide: '隐藏',
   },
   cloud: {
+    platform:
+      '此预览需要 Vercel 访问权限。请在新标签页登录 Vercel，再回到这里重试。',
+    signInPreview: '在新标签页打开预览',
+    network: '连接中断，请检查网络后重试。',
+    unexpected: '暂时无法读取返回的内容，请保留此页并重试。',
     receiptConflict:
       '上次发布已成功，但分享设置不同。请先到「管理分享」核对，再决定是否重新发布。',
     immediate: '立即开启',

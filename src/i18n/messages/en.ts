@@ -1,5 +1,7 @@
 export default {
   mail: {
+    platform:
+      'This preview requires Vercel access. Sign in to Vercel in a new tab, then return here and retry.',
     optional: 'Leave a note if you wish',
     reply: 'Write back',
     bottle: 'Wish bottle',
@@ -45,6 +47,12 @@ export default {
     hide: 'Hide',
   },
   cloud: {
+    platform:
+      'This preview requires Vercel access. Sign in to Vercel in a new tab, then return here and retry.',
+    signInPreview: 'Open preview in a new tab',
+    network: 'Connection interrupted. Check your network and try again.',
+    unexpected:
+      'We could not read the response. Keep this tab open and try again.',
     receiptConflict:
       'This request was already published with different settings. Check Manage links before publishing again.',
     immediate: 'Immediate access',

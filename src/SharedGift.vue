@@ -6,9 +6,9 @@ import { provide, ref, shallowRef, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { availableTemplate } from './art/templates'
 import { normalizeDraft, type WishDraft } from './draft/model'
-import type { GiftSnapshot } from './draft/cloud'
+import { visitorRequest, readGift } from './draft/visitor'
 import { transfer } from './draft/transfer'
-import { CloudError } from './draft/client'
+import { CloudError, readJson } from './draft/client'
 import App from './App.vue'
 const props = defineProps<{ credential: string }>()
 const { t, locale } = useI18n()
@@ -57,44 +57,29 @@ function waitForGift(start: string, server: string) {
   timer = window.setInterval(tick, 500)
   tick()
 }
-async function send(open: boolean, signal: AbortSignal) {
-  const body = password.value ? { password: password.value } : {}
-  password.value = ''
-  const response = await fetch(
-    '/api/wishes?op=' + (open ? 'openGift' : 'visit'),
-    {
-      method: 'POST',
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: {
-        authorization: 'Bearer ' + props.credential,
-        'content-type': 'application/json',
-        ...(open ? { 'x-wishes-grant': grant } : {}),
-      },
-      body: JSON.stringify(body),
-      signal,
-    },
-  )
-  if (!response.ok) {
-    const data = await response.json()
-    if (data.error === 'waiting') waitForGift(data.opensAt, data.serverTime)
-    throw new CloudError(response.status === 404 ? 'closed' : data.error)
-  }
-  return response
-}
 function failed(error: unknown) {
   draft.value = undefined
   grant = ''
   progress.value = ''
-  status.value = error instanceof CloudError ? error.message : 'unavailable'
+  if (error instanceof CloudError && error.wait) {
+    status.value = 'waiting'
+    waitForGift(error.wait.opensAt, error.wait.serverTime)
+    return
+  }
+  const code = error instanceof CloudError ? error.message : 'unavailable'
+  status.value = code === 'missing' ? 'closed' : code
 }
 async function confirmOpen() {
   if (status.value) return false
   const check = new AbortController()
   const timeout = setTimeout(() => check.abort(), 18000)
   try {
-    await send(true, check.signal)
+    const response = await visitorRequest(props.credential, check.signal, {
+      op: 'openGift',
+      grant,
+    })
+    if ((await readJson(response))?.opened !== true)
+      throw new CloudError('unexpected')
     return true
   } catch (e) {
     failed(e)
@@ -114,9 +99,14 @@ async function load() {
   try {
     if (!props.credential) throw new CloudError('lostLink')
     if (!/^[\w-]{43}$/.test(props.credential)) throw new CloudError('closed')
-    const response = await send(false, signal)
-    grant = response.headers.get('x-wishes-grant') ?? ''
-    const { content, assets }: GiftSnapshot = await response.json()
+    const body = password.value ? { password: password.value } : {}
+    password.value = ''
+    const response = await visitorRequest(props.credential, signal, {
+      op: 'visit',
+      body,
+    })
+    const { content, assets, grant: issued } = await readGift(response)
+    grant = issued
     clearTimeout(timeout)
     if (availableTemplate(content.art.id)?.version !== content.art.version)
       throw new CloudError('unsupported')
@@ -132,17 +122,13 @@ async function load() {
         if (!(await app.value?.restore(file.key, blob))) missing = true
       } catch (e) {
         if (signal.aborted) return
-        if (e instanceof CloudError && e.message === 'missing')
-          throw new CloudError('closed')
         if (
           e instanceof CloudError &&
-          ['reauthorize', 'linkExpired', 'waiting', 'traffic'].includes(
+          !['mediaMissing', 'mediaInvalid', 'network', 'unavailable'].includes(
             e.message,
           )
         )
-          throw new CloudError(
-            e.message === 'waiting' ? 'reauthorize' : e.message,
-          )
+          throw e
         missing = true
       }
     }
@@ -196,8 +182,25 @@ void load()
         />
         <button>{{ t('cloud.unlock') }}</button>
       </form>
+      <a
+        v-if="status === 'platform'"
+        href="/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ t('cloud.signInPreview') }}</a
+      >
       <button
-        v-if="['unavailable', 'reauthorize', 'traffic'].includes(status)"
+        v-if="
+          [
+            'unavailable',
+            'reauthorize',
+            'traffic',
+            'unexpected',
+            'network',
+            'platform',
+            'partial',
+          ].includes(status)
+        "
         @click="load()"
       >
         {{ t('cloud.retry') }}
@@ -272,6 +275,14 @@ input {
   background: #160f19aa;
   color: #fff2dc;
   margin-bottom: 16px;
+}
+a {
+  display: block;
+  color: inherit;
+  margin-bottom: 16px;
+}
+button + button {
+  margin-left: 10px;
 }
 button {
   background: #ffd5b2;

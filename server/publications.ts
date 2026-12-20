@@ -254,6 +254,7 @@ export async function visit(
       op,
       request.headers.get('x-wishes-grant'),
       input,
+      !request.headers.has('cookie'),
     )
     if (permission instanceof Response) return permission
     if (op === 'respond')

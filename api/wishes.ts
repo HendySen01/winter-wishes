@@ -52,7 +52,6 @@ async function readJson(request: Request) {
 async function route(request: Request, { pool, auth, origin }: Database) {
   const op = new URL(request.url).searchParams.get('op')
   const headers = new Headers({
-    cookie: request.headers.get('cookie') ?? '',
     origin,
     'content-type': 'application/json',
   })
@@ -91,6 +90,8 @@ async function route(request: Request, { pool, auth, origin }: Database) {
     if (input instanceof Response) return input
     return visit(pool, request, op, input.value)
   }
+  // Visitor operations above never resolve an application session.
+  headers.set('cookie', request.headers.get('cookie') ?? '')
   if (
     op === 'inbox' ||
     op === 'publications' ||

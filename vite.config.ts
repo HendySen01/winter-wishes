@@ -11,6 +11,11 @@ const browserTargets = [
 ]
 
 export default defineConfig({
+  define: {
+    'import.meta.env.WISHES_PREVIEW': JSON.stringify(
+      process.env.VERCEL_ENV === 'preview' ? '1' : '0',
+    ),
+  },
   plugins: [vue()],
   preview: {
     headers: Object.fromEntries(

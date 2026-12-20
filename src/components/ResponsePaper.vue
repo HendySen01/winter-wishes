@@ -203,6 +203,13 @@ async function send() {
           </p>
           <p v-if="draft.error" role="alert" tabindex="-1">
             {{ t('mail.' + draft.error) }}
+            <a
+              v-if="draft.error === 'platform'"
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ t('cloud.signInPreview') }}</a
+            >
           </p>
           <div class="buttons">
             <button :disabled="draft.busy" @click="review(false)">
@@ -237,6 +244,13 @@ async function send() {
     </template>
     <div v-if="error" role="alert">
       {{ t('mail.' + error) }}
+      <a
+        v-if="error === 'platform'"
+        href="/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ t('cloud.signInPreview') }}</a
+      >
       <button @click="load()">{{ t('cloud.refresh') }}</button>
     </div>
   </div>

@@ -1,30 +1,21 @@
 import { reactive, type InjectionKey } from 'vue'
-import { CloudError } from './client'
+import { CloudError, readJson } from './client'
+import { visitorRequest } from './visitor'
 import type { Kind, Submission, Mail } from './interactions'
 export const mailboxKey: InjectionKey<ReturnType<typeof mailbox>> =
   Symbol('mailbox')
 
 export function mailbox(credential: string, grant: () => string) {
-  async function post<T>(body: unknown) {
+  async function post(body: unknown) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 18000)
     try {
-      const response = await fetch('/api/wishes?op=respond', {
-        method: 'POST',
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        headers: {
-          authorization: 'Bearer ' + credential,
-          'x-wishes-grant': grant(),
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
+      const response = await visitorRequest(credential, controller.signal, {
+        op: 'respond',
+        grant: grant(),
+        body,
       })
-      const result = await response.json()
-      if (!response.ok) throw new CloudError(result.error)
-      return result as T
+      return await readJson(response)
     } finally {
       clearTimeout(timer)
     }
@@ -67,11 +58,11 @@ export function mailbox(credential: string, grant: () => string) {
           kind,
           requestId: crypto.randomUUID(),
         }
-      const result = await post<{ sent: true }>({
+      const result = await post({
         action: 'send',
         ...draft.attempt,
       })
-      if (!result.sent) throw Error()
+      if (result?.sent !== true) throw new CloudError('unexpected')
       Object.assign(draft, compose(kind), { sent: true })
     } catch (e) {
       draft.error = mailError(e)
@@ -82,11 +73,29 @@ export function mailbox(credential: string, grant: () => string) {
   return {
     drafts,
     send,
-    read: (before?: string) => post<Mail>({ action: 'read', before }),
+    async read(before?: string) {
+      const mail: Mail = await post({ action: 'read', before })
+      if (
+        typeof mail?.book !== 'boolean' ||
+        typeof mail.reply !== 'boolean' ||
+        typeof mail.bottle !== 'boolean' ||
+        !Array.isArray(mail.items) ||
+        mail.items.some(
+          (item) =>
+            typeof item?.body !== 'string' ||
+            typeof item.signature !== 'string' ||
+            typeof item.createdAt !== 'string',
+        ) ||
+        (mail.before !== undefined && typeof mail.before !== 'string')
+      )
+        throw new CloudError('unexpected')
+      return mail
+    },
   }
 }
 export function mailError(e: unknown) {
   if (e instanceof CloudError) {
+    if (e.message === 'platform') return 'platform'
     if (e.message === 'traffic') return 'limited'
     if (
       ['disabled', 'limited', 'duplicate', 'invalid', 'full'].includes(

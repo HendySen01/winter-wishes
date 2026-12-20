@@ -228,6 +228,57 @@ try {
     await btn(q, 'Photo album').waitFor()
   }
   const first = await publish(1)
+  // Simulate the protected Preview response without any real platform credentials.
+  for (const locale of ['en-US', 'zh-CN']) {
+    const page = await edge.newPage({
+      locale,
+      viewport: { width: 320, height: 568 },
+    })
+    const zh = locale === 'zh-CN'
+    const retry = btn(page, zh ? '重试' : 'Try again')
+    let attempts = 0
+    await page.route('**/api/wishes?op=visit', async (route) => {
+      switch (++attempts) {
+        case 1:
+          return route.fulfill({
+            status: 401,
+            json: {
+              error: { message: 'Protected deployment' },
+              message: 'Protected by Vercel Authentication',
+              vercel_auth_enabled: true,
+            },
+          })
+        case 2:
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<html>internal</html>',
+          })
+        case 3:
+          return route.abort()
+        default:
+          return route.continue()
+      }
+    })
+    await page.goto(first)
+    await page.getByText(/Vercel/).waitFor()
+    const login = page.locator('.shared-status a')
+    assert.equal(await login.getAttribute('href'), '/')
+    assert.equal(await login.getAttribute('target'), '_blank')
+    await shot(page, 'platform-' + locale)
+    await retry.click()
+    await page.getByText(zh ? /无法读取/ : /could not read/).waitFor()
+    await retry.click()
+    await page.getByText(zh ? /连接中断/ : /Connection interrupted/).waitFor()
+    await retry.click()
+    await page.waitForSelector('#disclosure')
+    assert.equal(attempts, 4)
+    assert.equal(page.url(), origin + '/?shared')
+    await page.close()
+    pass(
+      locale +
+        ' platform, HTML and network failures recovered on the original page',
+    )
+  }
   await shot(p, 'published')
   pass(
     'Upload guidance, lost committed receipt, retry returned one publication. Clipboard sink simulated.',
