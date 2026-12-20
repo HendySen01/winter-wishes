@@ -15,6 +15,7 @@ if (
     'browser',
     'session',
     'media',
+    'keepalive',
     'files',
     'publish',
     'share',
@@ -24,7 +25,7 @@ if (
   ].includes(suite)
 )
   throw Error(
-    'Choose api, browser, media, files, publish, share, interactions, release, capacity or session',
+    'Choose api, browser, media, keepalive, files, publish, share, interactions, release, capacity or session',
   )
 const executable = (name: string) =>
   join(
@@ -170,7 +171,8 @@ try {
   } else if (suite === 'share') {
     process.env.WW_TEST_DATABASE = url.href
     await import('./verify-share')
-  } else if (suite === 'files') await import('./verify-files')
+  } else if (suite === 'keepalive') await import('./verify-keepalive')
+  else if (suite === 'files') await import('./verify-files')
   else if (suite === 'media') {
     process.env.WW_TEST_DATABASE = url.href
     process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR

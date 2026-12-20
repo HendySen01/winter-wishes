@@ -40,9 +40,15 @@ const server = await preview({
             }
             if (req.method === 'POST')
               init.body = Readable.toWeb(req) as ReadableStream
-            const result = await wishes.fetch(
-              new Request(new URL(req.url, origin), init),
-            )
+            const request = new Request(new URL(req.url, origin), init)
+            const result = await wishes.fetch(request)
+            // An early rejection can leave toWeb paused on backpressure.
+            // Discard the untouched body so HTTP/1.1 can parse the next request.
+            if (request.body && !request.bodyUsed && !request.body.locked) {
+              void request.body
+                .pipeTo(new WritableStream())
+                .catch(() => req.destroy())
+            }
             result.headers.forEach((value, key) => {
               if (key !== 'set-cookie') res.setHeader(key, value)
             })
