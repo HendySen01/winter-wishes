@@ -4,11 +4,17 @@ import { readFile } from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
 import { decrypt } from './archive'
 import { restore } from './restore'
+import { readFiles } from './manual-files'
 
 async function run() {
   const env = process.env
   const uri = new URL(env.WW_RESTORE_DIRECT ?? '')
-  assert(process.argv[2] === '--isolated' && !env.VERCEL && !env.GITHUB_ACTIONS)
+  const files = process.argv[2] === '--isolated-files'
+  assert(
+    (files || process.argv[2] === '--isolated') &&
+      !env.VERCEL &&
+      !env.GITHUB_ACTIONS,
+  )
   assert(
     uri.protocol === 'postgresql:' &&
       uri.hostname === '127.0.0.1' &&
@@ -21,8 +27,8 @@ async function run() {
     isAbsolute(directory) &&
       (offset.startsWith('..' + sep) || isAbsolute(offset)),
   )
-  const archive = await decrypt(
-    await readFile(env.WW_ARCHIVE!, 'utf8'),
+  const archive = await (files ? readFiles : decrypt)(
+    files ? env.WW_ARCHIVE! : await readFile(env.WW_ARCHIVE!, 'utf8'),
     env.WW_TRUSTED_SHA256!,
     await readFile(env.WW_PRIVATE_KEY_FILE!, 'utf8'),
   )

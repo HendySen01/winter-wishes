@@ -29,7 +29,7 @@ const alg = 'RSA-OAEP-256'
 const enc = 'A256GCM'
 export const digest = (data: Buffer | string) =>
   createHash('sha256').update(data).digest('hex')
-const schema = z.strictObject({
+export const schema = z.strictObject({
   format: z.literal('winter-wishes/007/v1'),
   at: z.iso.datetime(),
   source: z.enum(['drill', 'production']),
@@ -57,7 +57,7 @@ type Media = {
   staged: boolean
 }
 
-function required(rows: Archive['rows']) {
+export function required(rows: Archive['rows']) {
   const files = new Map<string, number>()
   const records = JSON.parse(rows.wish_media) as Media[]
   const ready = new Map(
