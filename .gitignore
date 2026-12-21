@@ -13,6 +13,16 @@ coverage/
 *.pfx
 *.p12
 *.jwe
+*.dump
+*.backup
+*.pgpass
+.pgpass
+*.har
+*.sql.gz
+*.sql.enc
+backups/
+receipts/
+.secrets/
 .DS_Store
 Thumbs.db
 artifacts/

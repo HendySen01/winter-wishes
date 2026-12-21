@@ -58,6 +58,9 @@ export function database(migration = false) {
         '/sign-up/email': { window: 60, max: 5 },
       },
     },
+    // Let the API boundary return a generic 503. Otherwise the underlying
+    // router prints unexpected errors (including PostgreSQL details) to stderr.
+    onAPIError: { throw: true },
     logger: { disabled: true },
   })
   return { pool, auth, origin }

@@ -31,17 +31,20 @@ export async function erase(
   owner: string,
   phase: 'withdraw' | 'finish',
 ) {
-  assert(owner.length > 0)
+  assert(owner.length > 0 && !owner.startsWith('!'))
   return ownedTransaction(db, owner, async (c) => {
-    const args = [owner]
+    const marker = '!erased:' + owner
     const user = await c.query(
-      'SELECT email FROM public."user" WHERE id=$1 FOR UPDATE',
-      args,
+      'SELECT id,email FROM public."user" WHERE id IN ($1,$2) FOR UPDATE',
+      [owner, marker],
     )
     if (!user.rowCount) return 'absent'
-    const marker = '!erased:' + owner
+    assert.equal(user.rowCount, 1)
+    const current = user.rows[0]
+    const args = [current.id]
+    if (current.id === marker) assert(current.email === marker)
     if (phase === 'finish') {
-      assert.equal(user.rows[0].email, marker)
+      assert(current.email === marker)
       for (const name of [
         'wish_media',
         'wish_gift',
@@ -73,9 +76,15 @@ export async function erase(
       return 'removed'
     }
     assert.equal(phase, 'withdraw')
-    if (user.rows[0].email === marker) return 'withdrawn'
+    if (current.id === marker) return 'withdrawn'
+    // Guest operations hold a publication share lock through commit. Drain
+    // those writers before taking the snapshot for the interaction DELETE.
+    await c.query(
+      'SELECT 1 FROM public.wish_publication WHERE owner_id=$1 FOR UPDATE',
+      args,
+    )
     await c.query('DELETE FROM public.verification WHERE identifier=$1', [
-      user.rows[0].email,
+      current.email,
     ])
     await c.query('DELETE FROM public."session" WHERE "userId"=$1', args)
     await c.query('DELETE FROM public.account WHERE "userId"=$1', args)
@@ -89,15 +98,25 @@ export async function erase(
     ]) {
       await c.query(`DELETE FROM public.${table} WHERE owner_id=$1`, args)
     }
-    // Never bypass the 24-hour protection, even for otherwise unreferenced files.
+    // A stale login or authenticated write can outlive the owner lock. Remove
+    // the original FK target while keeping files under a non-login identity.
+    // Free the unique email first when replaying an older, in-place marker.
+    if (current.email === marker)
+      await c.query('UPDATE public."user" SET email=$2 WHERE id=$1', [
+        owner,
+        '!legacy:' + owner,
+      ])
     await c.query(
-      "UPDATE public.wish_media SET state='failed',touched_at=clock_timestamp(),upload_session='' WHERE owner_id=$1",
-      args,
+      `INSERT INTO public."user"(id,email,name,"emailVerified","createdAt","updatedAt")
+       VALUES ($1,$1,'Removed',false,now(),now())`,
+      [marker],
     )
     await c.query(
-      `UPDATE public."user" SET email=$2,name='Removed', image=NULL,"emailVerified"=false WHERE id=$1`,
+      `UPDATE public.wish_media SET owner_id=$2,state='failed',
+       touched_at=clock_timestamp(),upload_session='' WHERE owner_id=$1`,
       [owner, marker],
     )
+    await c.query('DELETE FROM public."user" WHERE id=$1', args)
     return 'withdrawn'
   })
 }
