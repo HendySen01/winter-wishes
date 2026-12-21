@@ -47,6 +47,7 @@ export default {
     hide: 'Hide',
   },
   cloud: {
+    privacyLink: 'Privacy & deletion',
     platform:
       'This preview requires Vercel access. Sign in to Vercel in a new tab, then return here and retry.',
     signInPreview: 'Open preview in a new tab',

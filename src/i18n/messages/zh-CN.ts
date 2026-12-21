@@ -49,6 +49,7 @@ export default {
     hide: '隐藏',
   },
   cloud: {
+    privacyLink: '隐私与删除',
     platform:
       '此预览需要 Vercel 访问权限。请在新标签页登录 Vercel，再回到这里重试。',
     signInPreview: '在新标签页打开预览',

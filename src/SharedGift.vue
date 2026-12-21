@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Clock3, LockKeyhole, Snowflake } from '@lucide/vue'
 import { zone } from './draft/share'
+import PrivacyLink from './components/PrivacyLink.vue'
 import { mailbox, mailboxKey } from './draft/mailbox'
 import { provide, ref, shallowRef, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -161,6 +162,7 @@ void load()
       <Snowflake v-else :size="32" />
       <h1>Winter Wishes</h1>
       <p role="status">{{ t('cloud.' + status) }} {{ progress }}</p>
+      <PrivacyLink />
       <template v-if="status === 'waiting'">
         <div class="countdown" role="timer">{{ countdown }}</div>
         <time :datetime="opensAt"

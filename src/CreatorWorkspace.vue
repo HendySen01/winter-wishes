@@ -9,6 +9,7 @@ import {
   type Moderation,
 } from './draft/interactions'
 import ShareOptions from './components/ShareOptions.vue'
+import PrivacyLink from './components/PrivacyLink.vue'
 import { zone, type Publication } from './draft/share'
 import App from './App.vue'
 import { defaultDraft, type WishDraft } from './draft/model'
@@ -694,6 +695,7 @@ onUnmounted(() => {
         <X :size="18" />
       </button>
     </header>
+    <PrivacyLink />
     <p v-if="error" role="alert">{{ t('cloud.' + error) }}</p>
     <button
       v-if="error === 'publishConflict' && current"

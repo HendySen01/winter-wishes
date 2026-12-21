@@ -1,4 +1,4 @@
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { releaseMedia } from './sharePolicy'
 import { storage } from './storage'
 import { ownedTransaction } from './transaction'
@@ -6,7 +6,23 @@ import { partSize } from '../src/draft/media'
 
 const unused = `touched_at<now()-interval '24 hours' AND NOT EXISTS
  (SELECT FROM wish_gift_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id) AND NOT EXISTS (SELECT FROM wish_publication_media r WHERE r.owner_id=m.owner_id AND r.media_id=m.id)`
-export async function collect(pool: Pool) {
+export async function backlog(pool: PoolClient) {
+  const {
+    rows: [row],
+  } = await pool.query(`SELECT
+    (SELECT count(*)::int FROM wish_share_policy s WHERE expires_at<=now()
+      AND EXISTS (SELECT FROM wish_publication_media r WHERE
+      (r.owner_id,r.publication_id)=(s.owner_id,s.id))) AS expired,
+    count(*)::int AS pending,
+    coalesce(extract(epoch FROM now()-min(touched_at))::bigint,0)::text AS oldest
+    FROM wish_media m WHERE (staged AND state<>'pending') OR (${unused})`)
+  return {
+    expired: Number(row.expired),
+    pending: Number(row.pending),
+    oldestSeconds: Number(row.oldest),
+  }
+}
+export async function collect(pool: Pool | PoolClient) {
   const store = storage()
   const expired = await pool.query(`SELECT owner_id,id FROM wish_share_policy s
     WHERE expires_at<=now() AND EXISTS (SELECT FROM wish_publication_media r

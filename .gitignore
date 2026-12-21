@@ -12,6 +12,7 @@ coverage/
 *.key
 *.pfx
 *.p12
+*.jwe
 .DS_Store
 Thumbs.db
 artifacts/

@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Sparkle } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import LocaleSwitch from './LocaleSwitch.vue'
+import PrivacyLink from './PrivacyLink.vue'
 
 const props = defineProps<{
   box: boolean
@@ -47,7 +48,9 @@ watch(
           {{ t('gift.recipient', { name: recipient }) }}
         </p>
         <h1 id="gift-title">{{ t('gift.title') }}</h1>
-        <p v-if="disclose" id="disclosure">{{ t('cloud.disclosure') }}</p>
+        <p v-if="disclose" id="disclosure">
+          {{ t('cloud.disclosure') }} <PrivacyLink />
+        </p>
         <p v-else>{{ t('gift.intro') }}</p>
       </div>
       <button

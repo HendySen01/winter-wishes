@@ -22,10 +22,11 @@ if (
     'interactions',
     'release',
     'capacity',
+    'ops',
   ].includes(suite)
 )
   throw Error(
-    'Choose api, browser, media, keepalive, files, publish, share, interactions, release, capacity or session',
+    'Choose api, browser, media, keepalive, files, publish, share, interactions, release, capacity, ops or session',
   )
 const executable = (name: string) =>
   join(
@@ -147,17 +148,32 @@ try {
   writeFileSync(join(out, 'migration.txt'), version + migrate() + migrate())
   server = spawn(process.execPath, ['--import', 'tsx', 'server/preview.ts'], {
     env,
-    stdio: 'inherit',
+    stdio: suite === 'ops' ? 'pipe' : 'inherit',
     windowsHide: true,
   })
+  let logged = 0
+  if (suite === 'ops') {
+    for (const pipe of [server.stdout, server.stderr])
+      pipe!.on('data', (chunk) => {
+        logged += chunk.length
+      })
+  }
   for (let n = 0; ; n++) {
     if (server.exitCode !== null || n >= 80) throw Error('Preview unavailable')
     if (await fetch(origin).catch(() => false)) break
     await new Promise((r) => setTimeout(r, 300))
   }
+  // Exclude the preview server's startup banner.
+  logged = 0
   process.env.EVIDENCE = out
   process.env.BETTER_AUTH_URL = origin
-  if (suite === 'release') await import('./verify-release')
+  if (suite === 'ops') {
+    process.env.WW_TEST_DATABASE = url.href
+    process.env.WISH_MEDIA_DIR = env.WISH_MEDIA_DIR
+    await import('./verify-ops')
+    writeFileSync(join(out, 'app-log.json'), JSON.stringify({ logged }))
+    assert.equal(logged, 0)
+  } else if (suite === 'release') await import('./verify-release')
   else if (suite === 'capacity') {
     process.env.WW_TEST_DATABASE = url.href
     await import('./verify-capacity')

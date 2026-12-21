@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { BookOpen, Feather, ArrowLeft, Check, Sparkles } from '@lucide/vue'
 import type { mailbox as createMailbox } from '../draft/mailbox'
 import { mailError } from '../draft/mailbox'
+import PrivacyLink from './PrivacyLink.vue'
 import { limits, kinds, type Kind, type Mail } from '../draft/interactions'
 
 const props = defineProps<{
@@ -163,6 +164,7 @@ async function send() {
       <template v-else-if="mail?.[active]">
         <p class="scope">
           {{ t(draft.consent ? 'mail.shared' : 'mail.only') }}
+          <PrivacyLink />
         </p>
         <form v-if="!draft.confirm" @submit.prevent="review(true)">
           <textarea
