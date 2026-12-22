@@ -250,33 +250,58 @@ try {
           })
         case 2:
           return route.fulfill({
+            status: 401,
+            contentType: 'text/html',
+            body: '<html>Login - Vercel</html>',
+          })
+        case 3:
+          return route.fulfill({
+            status: 403,
+            headers: { 'x-vercel-mitigated': 'deny' },
+            contentType: 'text/html',
+            body: '<html>Blocked</html>',
+          })
+        case 4:
+          return route.fulfill({
             contentType: 'text/html',
             body: '<html>internal</html>',
           })
-        case 3:
+        case 5:
           return route.abort()
         default:
           return route.continue()
       }
     })
-    await page.goto(first)
+    await page.goto(first + '&from=singlemessage')
     await page.getByText(/Vercel/).waitFor()
-    const login = page.locator('.shared-status a')
+    const login = page.locator('.shared-status a:not(.privacy-link)')
     assert.equal(await login.getAttribute('href'), '/')
     assert.equal(await login.getAttribute('target'), '_blank')
     await shot(page, 'platform-' + locale)
+    await retry.click()
+    await page.getByText(/Vercel/).waitFor()
+    await retry.click()
+    await page.getByText(/Vercel/).waitFor()
     await retry.click()
     await page.getByText(zh ? /无法读取/ : /could not read/).waitFor()
     await retry.click()
     await page.getByText(zh ? /连接中断/ : /Connection interrupted/).waitFor()
     await retry.click()
     await page.waitForSelector('#disclosure')
-    assert.equal(attempts, 4)
+    assert.equal(attempts, 6)
     assert.equal(page.url(), origin + '/?shared')
+    await page.unroute('**/api/wishes?op=visit')
+    await page.route('**/api/wishes?op=visit', (route) =>
+      route.fulfill({ status: 403, json: { error: 'forbidden' } }),
+    )
+    await page.goto('about:blank')
+    await page.goto(first)
+    await page.getByText(zh ? /来源不一致/ : /allowed gift origin/).waitFor()
+    assert.equal(await retry.count(), 0)
     await page.close()
     pass(
       locale +
-        ' platform, HTML and network failures recovered on the original page',
+        ' platform, WAF, origin-mismatch, HTML and network failures handled cleanly on mobile viewport',
     )
   }
   await shot(p, 'published')

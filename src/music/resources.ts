@@ -62,16 +62,20 @@ export function createAudioResources() {
   }
 
   return {
-    async prepare(file: File): Promise<LocalTrack | AudioIssue> {
+    async prepare(
+      file: File,
+      options?: { skipLoadProbe?: boolean },
+    ): Promise<LocalTrack | AudioIssue> {
       const suffix = file.name.split('.').pop()?.toLowerCase()
+      const mime = file.type.split(';')[0].trim().toLowerCase()
       if (
         !suffix ||
         !['wav', 'mp3', 'm4a', 'ogg'].includes(suffix) ||
-        (file.type &&
-          !file.type.startsWith('audio/') &&
-          file.type !== 'application/ogg' &&
-          file.type !== 'video/mp4' &&
-          file.type !== 'application/octet-stream')
+        (mime &&
+          !mime.startsWith('audio/') &&
+          mime !== 'application/ogg' &&
+          mime !== 'video/mp4' &&
+          mime !== 'application/octet-stream')
       )
         return 'format'
       if (file.size > audioSizeMiB * 1024 ** 2) return 'size'
@@ -84,11 +88,25 @@ export function createAudioResources() {
           disposed
         )
           return 'decode'
-        url = URL.createObjectURL(file)
-        const issue = await probe(url)
-        if (issue || disposed) {
-          URL.revokeObjectURL(url)
-          return issue ?? 'decode'
+        if (options?.skipLoadProbe) {
+          // Server-validated cloud audio skips loadeddata probing because
+          // mobile WebKit restricts background audio preloading before gesture.
+          if (mime) {
+            const check = new Audio()
+            if (
+              typeof check.canPlayType === 'function' &&
+              !check.canPlayType(mime)
+            )
+              return 'decode'
+          }
+          url = URL.createObjectURL(file)
+        } else {
+          url = URL.createObjectURL(file)
+          const issue = await probe(url)
+          if (issue || disposed) {
+            URL.revokeObjectURL(url)
+            return issue ?? 'decode'
+          }
         }
         const key = Array.from(
           crypto.getRandomValues(new Uint32Array(4)),

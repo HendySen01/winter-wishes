@@ -1,7 +1,9 @@
 export default {
   mail: {
     platform:
-      'This preview requires Vercel access. Sign in to Vercel in a new tab, then return here and retry.',
+      'This link is behind Vercel platform access protection. If you have project access, sign in to Vercel in a new tab and return here to retry; otherwise ask the creator for a public share link.',
+    originDenied:
+      'This page address does not match the allowed gift origin. Reopen the exact link sent by the creator.',
     optional: 'Leave a note if you wish',
     reply: 'Write back',
     bottle: 'Wish bottle',
@@ -49,11 +51,15 @@ export default {
   cloud: {
     privacyLink: 'Privacy & deletion',
     platform:
-      'This preview requires Vercel access. Sign in to Vercel in a new tab, then return here and retry.',
-    signInPreview: 'Open preview in a new tab',
+      'This link is behind Vercel platform access protection (such as a protected preview or restricted deployment URL), so recipients cannot open it anonymously. If you have project access, sign in to Vercel in a new tab and return here to retry; otherwise ask the creator for a public share link.',
+    signInPreview: 'Open site in a new tab (project members only)',
+    previewShareNotice:
+      'This is a protected preview environment. Links generated here require Vercel project access and cannot be opened anonymously by recipients. Use the open production domain for real sharing.',
+    originDenied:
+      'This page address does not match the allowed gift origin. Open the exact link sent by the creator instead of a preview or proxy address.',
     network: 'Connection interrupted. Check your network and try again.',
     unexpected:
-      'We could not read the response. Keep this tab open and try again.',
+      'We could not read the response. This may be caused by platform protection, a network proxy, or a temporary service issue. Try once more, or reopen the original link in your system browser and confirm with the creator that the link is open.',
     receiptConflict:
       'This request was already published with different settings. Check Manage links before publishing again.',
     immediate: 'Immediate access',
@@ -82,7 +88,7 @@ export default {
       'The draft changed. Nothing was published. Reopen the latest version and review it before publishing.',
     reopen: 'Reopen latest version',
     lostLink:
-      'This page no longer has the access key. Please reopen the original link you received.',
+      'This page no longer has the access key (reloading or a login redirect clears it). Please reopen the original link you received or scan the QR code again.',
     linkExpired: 'This link has expired',
     qr: 'QR code',
     qrHint:

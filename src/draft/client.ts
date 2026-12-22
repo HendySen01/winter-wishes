@@ -55,7 +55,9 @@ export async function checkResponse(response: Response, codes = creatorErrors) {
   if (
     data?.vercel_auth_enabled === true ||
     data?.message === 'Protected by Vercel Authentication' ||
-    code?.message === 'Protected deployment'
+    code?.message === 'Protected deployment' ||
+    response.headers.has('x-vercel-mitigated') ||
+    response.headers.has('x-vercel-challenge-token')
   )
     throw new CloudError('platform')
   if (code === 'waiting' && codes.has(code) && response.status === 425) {
@@ -69,8 +71,9 @@ export async function checkResponse(response: Response, codes = creatorErrors) {
     throw new CloudError('unexpected')
   }
   if (code !== 'waiting' && codes.has(code)) throw new CloudError(code)
-  if (response.status === 401 && import.meta.env.WISHES_PREVIEW === '1')
-    throw new CloudError('platform')
+  // Every legitimate application 401 carries an allowlisted code above. Any
+  // remaining 401 comes from edge/platform access protection (e.g. Vercel Auth).
+  if (response.status === 401) throw new CloudError('platform')
   throw new CloudError(response.status >= 500 ? 'unavailable' : 'unexpected')
 }
 export async function request<T>(

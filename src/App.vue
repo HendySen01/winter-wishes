@@ -632,9 +632,10 @@ function uploaded(file: LocalMedia, key: string) {
 }
 async function restore(key: string, blob: Blob) {
   if (destroyed) return false
-  if (blob.type === 'image/webp') {
+  const mime = blob.type.split(';')[0].trim().toLowerCase()
+  if (mime === 'image/webp') {
     const photo = await resources.prepare(
-      new File([blob], 'image.webp', { type: blob.type }),
+      new File([blob], 'image.webp', { type: mime }),
       0,
     )
     if (typeof photo === 'string' || destroyed) return false
@@ -647,8 +648,10 @@ async function restore(key: string, blob: Blob) {
     'audio/wav': 'wav',
     'audio/ogg': 'ogg',
   }
+  if (!ext[mime]) return false
   const track = await audioResources.prepare(
-    new File([blob], 'track.' + ext[blob.type], { type: blob.type }),
+    new File([blob], 'track.' + ext[mime], { type: mime }),
+    { skipLoadProbe: true },
   )
   if (typeof track === 'string' || destroyed) return false
   audioResources.rekey(track.key, key)

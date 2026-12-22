@@ -25,6 +25,7 @@ import { limitGiftName, validGiftName } from './draft/giftName'
 
 const props = defineProps<{ initialDraft: WishDraft }>()
 const { t, locale } = useI18n()
+const isPreview = import.meta.env.WISHES_PREVIEW === '1'
 const dialog = ref<HTMLDialogElement>()
 const email = ref(''),
   password = ref(''),
@@ -872,6 +873,7 @@ onUnmounted(() => {
           {{ t('cloud.published') }} ·
           {{ shares.filter((s) => !s.revokedAt && !s.expired).length }}
         </h3>
+        <p v-if="isPreview" role="note">{{ t('cloud.previewShareNotice') }}</p>
         <p ref="feedback" role="status" v-if="notice">
           {{ t('cloud.' + notice) }}
         </p>

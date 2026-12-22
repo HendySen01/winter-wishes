@@ -14,7 +14,10 @@ const fail = (status: number, error: string) =>
   Response.json({ error }, { status })
 
 async function readJson(request: Request) {
-  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
+  if (
+    request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
+    'application/json'
+  )
     return fail(415, 'invalid')
   const reader = request.body?.getReader()
   if (!reader) return fail(400, 'invalid')

@@ -1,7 +1,14 @@
 import { checkResponse, CloudError, readJson } from './client'
 import type { GiftSnapshot } from './cloud'
 
-const access = ['missing', 'linkExpired', 'waiting', 'reauthorize', 'traffic']
+const access = [
+  'missing',
+  'linkExpired',
+  'waiting',
+  'reauthorize',
+  'traffic',
+  'forbidden',
+]
 const errors = {
   visit: new Set([
     ...access,

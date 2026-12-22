@@ -68,7 +68,8 @@ function failed(error: unknown) {
     return
   }
   const code = error instanceof CloudError ? error.message : 'unavailable'
-  status.value = code === 'missing' ? 'closed' : code
+  status.value =
+    code === 'missing' ? 'closed' : code === 'forbidden' ? 'originDenied' : code
 }
 async function confirmOpen() {
   if (status.value) return false
@@ -107,22 +108,26 @@ async function load() {
       body,
     })
     const { content, assets, grant: issued } = await readGift(response)
+    if (controller !== request) return
     grant = issued
     clearTimeout(timeout)
     if (availableTemplate(content.art.id)?.version !== content.art.version)
       throw new CloudError('unsupported')
     draft.value = normalizeDraft(content)
     await nextTick()
+    if (controller !== request || signal.aborted) return
     const files = assets.filter((asset) => asset.kind === 'stored')
     const client = transfer(props.credential, signal, grant)
     let missing = false
     for (const [i, file] of files.entries()) {
+      if (controller !== request || signal.aborted) return
       progress.value = i + 1 + ' / ' + files.length
       try {
         const blob = await client.read(file.key)
+        if (controller !== request || signal.aborted) return
         if (!(await app.value?.restore(file.key, blob))) missing = true
       } catch (e) {
-        if (signal.aborted) return
+        if (controller !== request || signal.aborted) return
         if (
           e instanceof CloudError &&
           !['mediaMissing', 'mediaInvalid', 'network', 'unavailable'].includes(
@@ -133,9 +138,11 @@ async function load() {
         missing = true
       }
     }
+    if (controller !== request || signal.aborted) return
     progress.value = ''
     status.value = missing ? 'partial' : ''
   } catch (e) {
+    if (controller !== request) return
     failed(e)
   } finally {
     clearTimeout(timeout)

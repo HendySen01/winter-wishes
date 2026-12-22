@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readGift, visitorRequest } from './visitor'
-import { mailbox } from './mailbox'
+import { mailbox, mailError } from './mailbox'
 import { transfer } from './transfer'
-import { request } from './client'
+import { CloudError, request } from './client'
 import { defaultDraft } from './model'
+import { parseShareLocation } from './share'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -144,4 +145,91 @@ it('never falls back to legacy reads after a missing or malformed grant', async 
     /^reauthorize$/,
   )
   expect(fetch).not.toHaveBeenCalled()
+})
+it('classifies edge 401 HTML, Vercel Firewall 403 and app origin 403 distinctly', async () => {
+  vi.stubEnv('WISHES_PREVIEW', '0')
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response('<html>Login - Vercel</html>', {
+        status: 401,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response('<html>Blocked</html>', {
+        status: 403,
+        headers: {
+          'Content-Type': 'text/html',
+          'x-vercel-mitigated': 'deny',
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: 'forbidden' }, { status: 403 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: 'forbidden' }, { status: 403 }),
+    )
+  vi.stubGlobal('fetch', fetch)
+  await expect(visit()).rejects.toThrow(/^platform$/)
+  await expect(visit()).rejects.toThrow(/^platform$/)
+  await expect(visit()).rejects.toThrow(/^forbidden$/)
+  const client = mailbox('link', () => 'grant')
+  client.drafts.reply.body = 'hello'
+  await client.send('reply')
+  expect(client.drafts.reply).toMatchObject({
+    sent: false,
+    error: 'originDenied',
+    body: 'hello',
+  })
+  expect(mailError(new CloudError('forbidden'))).toBe('originDenied')
+})
+it('preserves normalized MIME type on assembled media blobs', async () => {
+  const bytes = new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69])
+  const fetch = vi.fn().mockResolvedValue(
+    new Response(bytes, {
+      status: 206,
+      headers: {
+        'Content-Type': 'Audio/WAV ; charset=binary',
+        'Content-Range': `bytes 0-${bytes.length - 1}/${bytes.length}`,
+      },
+    }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const blob = await transfer('link', signal, 'grant').read('track-1')
+  expect(blob.type).toBe('audio/wav')
+  expect(blob.size).toBe(bytes.length)
+})
+it('parses share credentials cleanly across standard, annotated and redirected URLs', () => {
+  const key = 'A'.repeat(43)
+  expect(parseShareLocation('?shared', '#gift=' + key)).toEqual({
+    shared: true,
+    credential: key,
+  })
+  expect(
+    parseShareLocation(
+      '?shared&from=singlemessage',
+      `#gift=${key}&isappinstalled=0`,
+    ),
+  ).toEqual({
+    shared: true,
+    credential: key,
+  })
+  expect(parseShareLocation('', `#foo=1&gift=${key}`)).toEqual({
+    shared: true,
+    credential: key,
+  })
+  expect(parseShareLocation('?shared&_vercel_sso_nonce=abc', '')).toEqual({
+    shared: true,
+    credential: '',
+  })
+  expect(parseShareLocation('?template=crystal', '')).toEqual({
+    shared: false,
+    credential: '',
+  })
+  expect(parseShareLocation('?shared', '#gift=short')).toEqual({
+    shared: true,
+    credential: 'short',
+  })
 })

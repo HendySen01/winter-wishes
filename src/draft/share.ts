@@ -25,3 +25,26 @@ export function localTime(iso: string | null) {
     .toISOString()
     .slice(0, 16)
 }
+
+export function parseShareLocation(search: string, hash: string) {
+  const params = new URLSearchParams(search)
+  const rawHash = hash.startsWith('#') ? hash.slice(1) : hash
+  let credential = ''
+  let hasGift = false
+  if (rawHash.startsWith('gift=')) {
+    hasGift = true
+    const rest = rawHash.slice(5)
+    const split = rest.indexOf('&')
+    credential = (split >= 0 ? rest.slice(0, split) : rest).trim()
+  } else if (rawHash) {
+    const hashParams = new URLSearchParams(rawHash)
+    if (hashParams.has('gift')) {
+      hasGift = true
+      credential = (hashParams.get('gift') ?? '').trim()
+    }
+  }
+  return {
+    shared: hasGift || params.has('shared'),
+    credential,
+  }
+}

@@ -5,6 +5,7 @@ import CreatorWorkspace from './CreatorWorkspace.vue'
 import { i18n } from './i18n'
 import { availableTemplate } from './art/templates'
 import { defaultDraft, selectTemplate } from './draft/model'
+import { parseShareLocation } from './draft/share'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -21,13 +22,13 @@ if (params.get('magic') === 'demo')
     ornaments: true,
   })
 const visitorOnly = params.get('view') === 'gift'
-const shared = location.hash.startsWith('#gift=') || params.has('shared')
-const credential = location.hash.startsWith('#gift=')
-  ? location.hash.slice(6)
-  : ''
+const { shared, credential } = parseShareLocation(
+  location.search,
+  location.hash,
+)
 if (shared) history.replaceState(null, '', '/?shared')
 window.addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#gift=')) location.reload()
+  if (parseShareLocation('', location.hash).credential) location.reload()
 })
 const app = shared
   ? createApp(SharedGift, { credential })

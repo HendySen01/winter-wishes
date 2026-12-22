@@ -68,6 +68,7 @@ export function transfer(
     async read(key: string) {
       const chunks: Blob[] = []
       let total = 1
+      let mime = ''
       for (let offset = 0; offset < total; offset += partSize) {
         const chunk = await send(
           'media',
@@ -77,6 +78,14 @@ export function transfer(
             range: 'bytes=' + offset + '-' + (offset + partSize - 1),
           },
           (response) => {
+            if (!mime) {
+              mime =
+                response.headers
+                  .get('content-type')
+                  ?.split(';')[0]
+                  .trim()
+                  .toLowerCase() ?? ''
+            }
             const value = response.headers.get('content-range')?.split('/')[1]
             total = Number(value)
             if (
@@ -91,7 +100,7 @@ export function transfer(
         if (chunk.size !== Math.min(total - offset, partSize)) throw Error()
         chunks.push(chunk)
       }
-      return new Blob(chunks, { type: chunks[0].type })
+      return new Blob(chunks, { type: mime || chunks[0].type })
     },
     async upload(file: LocalMedia, progress: (value: number) => void) {
       const blob = await (await fetch(file.url, { signal })).blob()

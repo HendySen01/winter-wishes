@@ -78,7 +78,8 @@ export async function uploadPart(
     !id.safeParse(key).success ||
     !offset ||
     !/^\d{1,8}$/.test(offset) ||
-    request.headers.get('content-type') !== 'application/octet-stream'
+    request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
+      'application/octet-stream'
   )
     return invalid()
   const chunk = await body(request)

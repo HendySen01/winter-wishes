@@ -96,6 +96,7 @@ export function mailbox(credential: string, grant: () => string) {
 export function mailError(e: unknown) {
   if (e instanceof CloudError) {
     if (e.message === 'platform') return 'platform'
+    if (e.message === 'forbidden') return 'originDenied'
     if (e.message === 'traffic') return 'limited'
     if (
       ['disabled', 'limited', 'duplicate', 'invalid', 'full'].includes(
