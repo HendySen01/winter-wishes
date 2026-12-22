@@ -23,6 +23,7 @@ coverage/
 backups/
 receipts/
 .secrets/
+.agents/
 .DS_Store
 Thumbs.db
 artifacts/
